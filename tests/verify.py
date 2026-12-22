@@ -39,6 +39,8 @@ def check(file,n,bad):
                 if original%2==0: assert 'morganlane' in t
             if file in ("scans","scan-selection"):
                 assert "gardeninspectionreport" in t and "publicnotesremainsearchable" in t,(i,t)
+            if file=='covered':
+                assert 'visibleheading' in t and ('withheldlabel','morganlane')[i] in t,(i,t)
             if file=='edge':
                 if i==0:assert 'visibleheading' in t
                 if i==1:assert 'ordinarytext' in t
@@ -71,6 +73,7 @@ def check(file,n,bad):
     print(file,n,'pages passed')
 check('hundred',100,['casey','reed','example.','+1(202)','555-0146','843941362001','SOURCE_METADATA_ONLY'])
 check('edge',3,['Alex','Smith','CONFIDENTIAL','INVISIBLEWHITE','COVERED','IMAGE_ONLY','ANNOTATION_SECRET','SECRET_LINK','SECRET_ATTACHMENT','example.'])
+check('covered',2,['COVERED','SECRET'])
 check('demo',2,['casey','reed','example.','+1(202)','555-0146','843941362001'])
 check("omit",2,["Trainingdocument","norealcontactdetails"])
 check("scans",100,["casey","reed"])

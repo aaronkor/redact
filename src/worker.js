@@ -18,18 +18,19 @@ const overlaps=(a,b)=>a[0]<b[2]&&a[1]<b[3]&&b[0]<a[2]&&b[1]<a[3];
 const valid=r=>r[0]<r[2]&&r[1]<r[3]&&r.every(Number.isFinite);
 
 // Ignore replacement text /ActualText. Positions and search strings come from the same glyphs.
-function extract(list,images=false) {
+function extract(list,images=false,runs=null) {
   const text=list.toStructuredText("clip,ignore-actualtext"+(images?",preserve-images":""));
   let chars=[],str="",line=0,dir,imageCount=0;
   try {
     text.walk({
       beginLine(_,w,v){line++;dir=v;},
       onImageBlock(b,t,img){imageCount++; img.destroy();},
-      onChar(c,origin,font,size,q){
+      onChar(c,origin,font,size,q,color){
         font.destroy();
         const xs=[q[0],q[2],q[4],q[6]], ys=[q[1],q[3],q[5],q[7]];
         const box=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
         const ch={c,line,dir,origin,size,box};
+        if(runs)ch.run=runs[runNumber(color)]??{}; // Unknown runs stay unverified.
         for(let j=0;j<c.length;j++)chars.push(ch);
         str+=c;
       },
@@ -155,37 +156,137 @@ function render({index,scale,final}){
   return {png,text:final?outputText[index]:pages[index].str};
 }
 
-// Use only painted text for the new layer. Replay non-text drawing operations
-// separately to identify text that makes no visible change (e.g. under a box).
-function separate(list,rect,matrix,bounds) {
-  const base=new m.Pixmap(RGB,bounds,false);
-  base.clear(255);
-  const nontext=new m.DrawDevice(matrix,base), ink=new m.DisplayList(rect);
-  const writer=new m.DisplayListDevice(ink);
+// Text run numbers travel through structured text extraction as RGB colors.
+const runColor=n=>[n>>16&255,n>>8&255,n&255].map(v=>v/255);
+const runNumber=color=>color.reduce((n,v)=>n*256+Math.round(v*255),0);
+const TEXT=["fillText","strokeText"];
+const DRAWING=["fillPath","strokePath","clipPath","clipStrokePath","clipText","clipStrokeText",
+  "fillImage","fillImageMask","clipImageMask","fillShade","popClip","beginMask","endMask",
+  "beginGroup","endGroup","beginTile","endTile","beginLayer","endLayer"];
+// Replay a page. Text goes to the callback in painting order, numbered from
+// zero. The fill and outline of the same text share a number. Other operations
+// go to the target device, or nowhere without one.
+function replay(list,target,onText){
+  const callbacks={};
+  let run=-1,filled=0;
   // MuPDF can supply path objects backed by the display list. Release callback
   // references synchronously before that list can be destroyed.
-  const callbacks={};
-  for(const method of ["fillPath","strokePath","clipPath","clipStrokePath","clipText","clipStrokeText",
-    "fillImage","fillImageMask","clipImageMask","fillShade","popClip","beginMask","endMask",
-    "beginGroup","endGroup","beginTile","endTile","beginLayer","endLayer"]){
+  const release=args=>{for(const a of args) a?.destroy?.();};
+  if(target)for(const method of DRAWING){
     callbacks[method]=(...args)=>{
-      try { return nontext[method](...args); }
-      finally { for(const a of args) a?.destroy?.(); }
+      // Never reuse a cached tile. Its text may have been painted in other colors.
+      if(method==="beginTile")args[5]=0;
+      try { return target[method](...args); }
+      finally { release(args); }
     };
   }
-  for(const method of ["fillText","strokeText"]){
+  for(const method of TEXT){
     callbacks[method]=(...args)=>{
-      try { if(args.at(-1)>0.02)writer[method](...args); }
-      finally { for(const a of args) a?.destroy?.(); }
+      const {pointer}=args[0];
+      if(method==="fillText"||pointer!==filled)run++;
+      filled=method==="fillText"?pointer:0;
+      try { onText(run,method,args); }
+      finally { release(args); }
     };
   }
   const device=new m.Device(callbacks);
+  try{list.run(device,ID);device.close();}
+  finally{device.destroy();}
+}
+// Replay onto a new pixmap. The callback picks a color for each run, or null
+// to skip it.
+function paint(list,matrix,bounds,space,background,color,drawing=true){
+  const pix=new m.Pixmap(space,bounds,false);
+  let device;
   try{
-    list.run(device,ID);
-    device.close();writer.close();nontext.close();
-    return {base,data:extract(ink)};
-  } catch(err){base.destroy();throw err;}
-  finally{clean([device,writer,nontext,ink]);}
+    pix.clear(background);
+    device=new m.DrawDevice(matrix,pix);
+    replay(list,drawing?device:null,(n,method,args)=>{
+      const c=color(n);
+      if(c)device[method](...args.slice(0,-3),space,c,drawing?args.at(-1):1);
+    });
+    device.close();
+    // Copy before another allocation can move the WebAssembly heap.
+    return pix.getPixels().slice();
+  }finally{clean([device,pix]);}
+}
+// Overlapping runs need different slots. A coarse grid records the slots used
+// in each part of the page. A run without a free slot stays unverified.
+const CELL=2, SLOTS=32;
+function assignSlots(runs,w,h){
+  const cols=Math.ceil(w/CELL),rows=Math.ceil(h/CELL),grid=new Uint32Array(cols*rows);
+  let count=0;
+  for(const run of runs){
+    const b=run.bounds;
+    if(!valid(b))continue;
+    const [l,t,r,e]=[clamp(Math.floor(b[0]/CELL),0,cols),clamp(Math.floor(b[1]/CELL),0,rows),
+      clamp(Math.ceil(b[2]/CELL),0,cols),clamp(Math.ceil(b[3]/CELL),0,rows)];
+    let used=0;
+    for(let y=t;y<e;y++)for(let x=l;x<r;x++)used|=grid[y*cols+x];
+    const free=~used;
+    if(!free)continue;
+    run.slot=31-Math.clz32(free&-free);
+    for(let y=t;y<e;y++)for(let x=l;x<r;x++)grid[y*cols+x]|=1<<run.slot;
+    count=Math.max(count,run.slot+1);
+  }
+  return count;
+}
+// Any two of these colors differ in two channels. They stay distinguishable
+// when a highlight removes one channel.
+const SIGNS=[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]];
+// Decide which glyphs a reader can see. A pixel belongs to a run if changing
+// only the color of that run changes the finished page there. Text under a
+// later box, image or label has no such pixels, even if the label is visible.
+function findVisible(list,matrix,bounds,rgb,base,data,runs,rect,s,W,H){
+  const slots=assignSlots(runs,rect[2],rect[3]);
+  const glyphs=Array.from({length:slots},()=>[]);
+  for(const ch of new Set(data.chars))if(ch&&ch.run?.slot!==undefined&&valid(ch.box))glyphs[ch.run.slot].push(ch);
+  for(let first=0;first<slots;first+=SIGNS.length){
+    const pair=[1,-1].map(side=>paint(list,matrix,bounds,RGB,255,n=>{
+      const sign=SIGNS[runs[n].slot-first];
+      return sign?sign.map(v=>v*side>0?1:0):[0.5,0.5,0.5];
+    }));
+    for(let slot=first;slot<Math.min(slots,first+SIGNS.length);slot++){
+      // The coverage each run would have with nothing else on the page.
+      const alone=paint(list,matrix,bounds,m.ColorSpace.DeviceGray,0,n=>runs[n].slot===slot?[1]:null,false);
+      for(const ch of glyphs[slot])ch.visible=isVisible(ch,alone,pair,SIGNS[slot-first],rgb,base,s,W,H);
+    }
+  }
+}
+function isVisible({box,run},alone,[a,b],sign,rgb,base,s,W,H){
+  const [l,t,r,e]=coords(box,s,W,H);
+  let ink=0,seen=0;
+  for(let y=t;y<e;y++)for(let x=l;x<r;x++){
+    const cover=alone[y*W+x], expected=cover*run.alpha;
+    if(cover<32)continue;
+    ink+=cover;
+    let own=0,contrast=0;
+    for(let c=0,k=3*(y*W+x);c<3;c++,k++){
+      const change=(a[k]-b[k])*sign[c];
+      if(change>0.4*expected)own++;
+      else if(change<-0.2*expected)own=-3;
+      contrast=Math.max(contrast,Math.abs(rgb[k]-base[k]));
+    }
+    if(own>1&&contrast*255>32*cover)seen+=cover;
+  }
+  return ink>0&&seen>=0.6*ink;
+}
+// Extract painted text and mark the glyphs that are visible on the final page.
+function separate(list,rect,matrix,bounds,rgb,s,W,H) {
+  const runs=[],ink=new m.DisplayList(rect),writer=new m.DisplayListDevice(ink);
+  try{
+    const base=paint(list,matrix,bounds,RGB,255,()=>null);
+    replay(list,null,(n,method,args)=>{
+      const stroke=method==="strokeText"?args[1]:null, ctm=args.at(-4);
+      const bounds=args[0].getBounds(stroke,ctm), alpha=args.at(-1);
+      runs[n]={bounds:union(runs[n]?.bounds,bounds),alpha:Math.max(runs[n]?.alpha??0,alpha)};
+      if(alpha>0.02)writer[method](...args.slice(0,-3),RGB,runColor(n),1);
+    });
+    writer.close();
+    const data=extract(ink,false,runs);
+    findVisible(list,matrix,bounds,rgb,base,data,runs,rect,s,W,H);
+    return data;
+  }finally{clean([writer,ink]);}
 }
 function coords(b,s,W,H){
   return [clamp(Math.floor(b[0]*s),0,W),clamp(Math.floor(b[1]*s),0,H),
@@ -202,14 +303,6 @@ function maskPixels(rgb,W,H,rects,verify=false){
     }
   }
 }
-function visible(box,rgb,base,s,W,H){
-  const [l,t,r,b]=coords(box,s,W,H);
-  for(let y=t;y<b;y++){
-    for(let k=3*(y*W+l),end=3*(y*W+r);k<end;k++)
-      if(Math.abs(rgb[k]-base[k])>18)return true;
-  }
-  return false;
-}
 const num=x=>String(Math.round(x*10000)/10000);
 const hex4=n=>n.toString(16).padStart(4,"0");
 function code(c,alphabet){
@@ -219,8 +312,9 @@ function code(c,alphabet){
 }
 // Rebuild a word only when every glyph is outside all approved rectangles.
 // Each word has an independent text matrix so gaps never require dummy text.
-function layer(chars,marks,rgb,base,w,h,s,W,H,alphabet){
+function layer(chars,marks,w,h,alphabet){
   let words=[],word=[],last=-1;
+  const kept=[],hidden=[];
   function flush(){
     if(!word.length)return;
     const group=word;word=[];
@@ -228,7 +322,8 @@ function layer(chars,marks,rgb,base,w,h,s,W,H,alphabet){
     const rect=group.reduce((r,c)=>union(r,c.box),null);
     if(!valid(rect)||rect[0]<-0.01||rect[1]<-0.01||rect[2]>w+0.01||rect[3]>h+0.01)return;
     if(marks.some(r=>overlaps(r,rect)))return;
-    if(base && !group.every(g=>valid(g.box)&&visible(g.box,rgb,base,s,W,H)))return;
+    const item={text:group.map(g=>g.c).join(""),x,y,size:first.size};
+    if(group.some(g=>g.run&&!g.visible)){hidden.push(item);return;}
     const [l,t,r,b]=rect;
     const corners=[l*dx+t*dy,r*dx+b*dy,r*dx+t*dy,l*dx+b*dy];
     const advance=(Math.max(...corners)-Math.min(...corners))/group.length;
@@ -237,6 +332,7 @@ function layer(chars,marks,rgb,base,w,h,s,W,H,alphabet){
     if(!a.every(Number.isFinite))return;
     const str=group.map(c=>code(c.c,alphabet)).join("");
     words.push(a.map(num).join(" ")+" Tm <"+str+"> Tj");
+    kept.push(item);
   }
   for(const ch of chars){
     if(!ch||/[\s\p{Cc}\p{Cf}\uFFFD]/u.test(ch.c)){flush();continue;}
@@ -245,7 +341,9 @@ function layer(chars,marks,rgb,base,w,h,s,W,H,alphabet){
     last=ch.line;word.push(ch);
   }
   flush();
-  return words.length?"BT /F 1 Tf 3 Tr\n"+words.join("\n")+"\nET\n":"";
+  // Bold effects paint the same word twice. The covered copy reveals nothing new.
+  const lost=hidden.filter(a=>!kept.some(b=>a.text===b.text&&Math.hypot(a.x-b.x,a.y-b.y)<0.2*a.size));
+  return {text:words.length?"BT /F 1 Tf 3 Tr\n"+words.join("\n")+"\nET\n":"",hidden:lost.length};
 }
 function installFont(doc,ref,alpha){
   let entries=[],gids=new Uint8Array((alpha.size+1)*2);
@@ -273,13 +371,14 @@ function installFont(doc,ref,alpha){
 async function buildPage(doc,ref,alpha,i,scale,skip) {
   const {w,h}=pages[i],page=source.loadPage(i),list=page.toDisplayList(false),matrix=m.Matrix.scale(scale,scale);
   const pix=list.toPixmap(matrix,RGB,false);
-  let base,data;
+  let data;
   try {
     const W=pix.getWidth(),H=pix.getHeight();
     guard(pix.getStride()===W*3 && pix.getX()===0 && pix.getY()===0,"Unsupported page geometry.");
     const marks=planned[i].map(a=>a.box);
     const rects=marks.map(b=>coords(b,scale,W,H));
-    if(!skip && !pages[i].ocr && pages[i].str.trim())({base,data}=separate(list,[0,0,w,h],matrix,pix.getBounds()));
+    if(!skip && !pages[i].ocr && pages[i].str.trim())
+      data=separate(list,[0,0,w,h],matrix,pix.getBounds(),pix.getPixels().slice(),scale,W,H);
     const rgb=pix.getPixels();
     maskPixels(rgb,W,H,rects);
     if(!skip && pages[i].ocr){
@@ -287,7 +386,7 @@ async function buildPage(doc,ref,alpha,i,scale,skip) {
       // pages use the existing recognition of the original visible pixels.
       data=marks.length?recognize(rgb,W,H,scale):pages[i];
     }
-    const text=data?layer(data.chars,marks.map(b=>pad(b,0.75,w,h)),rgb,base?.getPixels(),w,h,scale,W,H,alpha):"";
+    const {text,hidden}=data?layer(data.chars,marks.map(b=>pad(b,0.75,w,h)),w,h,alpha):{text:"",hidden:0};
     // The only pixel stream handed to the new PDF is the already masked RGB buffer.
     const compressed=await new Response(new Blob([rgb]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer();
     const im=doc.addRawStream(new Uint8Array(compressed),{Type:"XObject",Subtype:"Image",Width:W,Height:H,
@@ -298,8 +397,8 @@ async function buildPage(doc,ref,alpha,i,scale,skip) {
     const pageObj=doc.addPage([0,0,w,h],0,resources,content);
     doc.insertPage(-1,pageObj);
     clean([pageObj,im]);
-    return {rects,W,H,hasText:!!text};
-  } finally {clean([base,pix,list,page]);}
+    return {rects,W,H,hasText:!!text,hidden};
+  } finally {clean([pix,list,page]);}
 }
 async function build({dpi,omit,range=null,allowUnmarked=false}){
   clearOutput();
@@ -342,7 +441,8 @@ async function build({dpi,omit,range=null,allowUnmarked=false}){
       outputText.push(str.trim());
     }
     result=check;
-    return {bytes,noText,selected};
+    const hidden=checks.flatMap((c,i)=>c.hidden?[i+1]:[]);
+    return {bytes,noText,hidden,selected};
   }catch(err){check.destroy();throw err;}
 }
 

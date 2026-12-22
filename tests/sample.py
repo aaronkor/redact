@@ -67,6 +67,16 @@ def extra(folder):
     p.add_redact_annot((10,10,100,120))
     doc.save(folder/'redact.pdf')
     doc.close()
+    # Names covered by hand, with new visible text on top.
+    doc=f.open()
+    for fill,color,label in [((0,0,0),(1,1,1),'WITHHELD LABEL'),((1,1,1),(0,0,0),'Morgan Lane')]:
+        p=doc.new_page()
+        p.insert_text((45,44),'Visible heading and searchable content')
+        p.insert_text((45,140),'COVERED-SECRET')
+        p.draw_rect((40,120,300,153),color=fill,fill=fill)
+        p.insert_text((45,140),label,color=color)
+    doc.save(folder/'covered.pdf')
+    doc.close()
     doc=f.open()
     p=doc.new_page()
     w=f.Widget(); w.field_name="Text";w.field_type=f.PDF_WIDGET_TYPE_TEXT;w.rect=f.Rect(10,10,100,40)
