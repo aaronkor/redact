@@ -33,7 +33,7 @@ The app writes redactions into losslessly compressed page images and builds a ne
 
 ## Reusable rules
 
-Use the checkboxes or enter terms locally. You can also give the [generic prompt](src/prompt.txt) and [JSON schema](rules.schema.json) to Gemini or another agent to generate a profile. Keep real documents, identifying details and private rules out of cloud chats.
+Use the checkboxes or enter terms locally. You can also give the [generic prompt](src/prompt.txt) and [JSON schema](rules.schema.json) to any AI assistant to generate a profile. Keep real documents, identifying details and private rules out of cloud chats.
 
 ```json
 {
