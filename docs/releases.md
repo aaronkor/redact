@@ -7,7 +7,7 @@ Alternatively, push a new version tag such as `v1.0.0` at the intended commit. T
 ## What the workflow enforces
 
 1. A read-only job checks versions, installs locked npm dependencies, runs the rules and worker tests with minimum coverage thresholds and builds a portable ZIP. It checks the archive contents against the source and records the SHA-256 digest.
-2. Three separate jobs download that exact artifact on Windows, macOS and Linux. They verify the checksum and open the extracted local HTML in offline Chromium. The tests include two synthetic 100-page PDFs covering searchable pages and English scans and independent verification of the saved documents.
+2. Two separate jobs download that exact artifact on Windows and Linux. The macOS job is [paused](https://github.com/aaronkor/redact/issues/3) because GitHub often assigns it no runner. They verify the checksum and open the extracted local HTML in offline Chromium. The tests include two synthetic 100-page PDFs covering searchable pages and English scans and independent verification of the saved documents.
 3. Only a matching tag push or an explicit manual release can enter the publishing job. Only that job receives write permission. It verifies the tested artifact against the original digest and publishes the ZIP and checksum without rebuilding. Normal pushes to main and pull requests only test.
 
 If any check fails, inspect the failed job and fix the cause. Rerun the workflow for a transient failure. For changed source use a new commit and, if a tag already exists, a new version. If publication fails after a draft was created, inspect the draft and its assets before retrying.

@@ -10,6 +10,7 @@ If a mark fails to remove content, stop sharing the affected output. Use GitHub'
 - Use a trusted browser profile. Extensions, enhanced spellcheck, translation tools, cloud assistants, backups, the clipboard and sync clients can access data outside the application's control.
 - Treat all selectable text as disclosed, including invisible text. Check each page visually, inspect its search layer and compare with the original. A successful check only covers the selected rules and boxes.
 - Inspect the saved file in a second local reader. If you suspect a missed item, adjust the rules and rebuild. For high-risk cases follow your organisation's approved review procedure.
+- On a hosted copy, the website delivers the page on each visit. The host sees your IP address but not your PDF. Whoever controls the site could change the page, so use a downloaded release for highly sensitive files.
 - Avoid processing untrusted files. The app parses PDFs using bundled WebAssembly. Browser isolation and dependency updates matter.
 
 The project has not been independently audited. No automated check can decide which information a recipient is permitted to receive.

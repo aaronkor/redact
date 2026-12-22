@@ -40,7 +40,13 @@ header{height:68px;padding:0 3.25vw;background:white;border-bottom:1px solid var
 .note,.hint,#homefoot{font-size:13px;color:var(--dim)}
 .note{margin:13px 0}
 #art{max-width:390px;width:100%;justify-self:center}
-.how{margin:clamp(36px,7vh,76px) auto 0;display:grid;grid-template-columns:repeat(3,1fr);gap:5%;border-top:1px solid #ccd5cc;padding:26px 0 32px}
+#privacy{display:flex;align-items:center;gap:16px;margin-top:clamp(28px,5vh,52px);padding:18px 22px;background:#eaf3e4;border:1px solid #cbdcc3;border-radius:var(--radius)}
+#privacy>svg{flex:none;width:26px;height:26px;color:var(--accent)}
+#privacy h2{font-size:16px;letter-spacing:-.25px;margin-bottom:3px}
+#connection{color:var(--accent);font-weight:600}
+#privacy nav{margin-left:auto;display:grid;gap:6px;white-space:nowrap}
+a{color:var(--accent);font-weight:600}
+.how{margin:clamp(28px,5vh,52px) auto 0;display:grid;grid-template-columns:repeat(3,1fr);gap:5%;border-top:1px solid #ccd5cc;padding:26px 0 32px}
 .how div{display:grid;grid-template-columns:26px 1fr;column-gap:10px;row-gap:6px}
 .how b{color:#2e7659;font-size:12px;align-self:center;font-family:monospace}
 .how strong{font-size:16px;letter-spacing:-.25px}
@@ -109,4 +115,4 @@ dialog .actions{justify-content:flex-end}
 progress{accent-color:var(--accent);width:100%}
 @media(max-height:820px){.scrollpanel{padding-top:16px}.group{margin:12px 0 6px;padding-top:12px}.tick{margin:7px 0}#foot{padding:10px 20px}}
 @media(max-width:990px){#toolbar{justify-content:center}.cluster{gap:0}#toolbar .switch button{padding:6px}#home{width:90vw}#art{max-width:310px}#welcome{gap:15px}.how{gap:2%}.how div{column-gap:2px}}
-@media(max-width:760px){.brand{font-size:16px}.brand svg{width:28px}.right,header{gap:6px}.secure,#filename,#art,#homefoot span{display:none}#welcome,.how{grid-template-columns:1fr}.how{gap:22px}#editor{height:auto;display:flex;flex-direction:column-reverse}#viewer{height:74dvh}.scrollpanel{max-height:none}#home{margin-top:42px}#intro .actions button{padding:12px}#foot{position:sticky;bottom:0;background:white}#status{font-size:12px}}
+@media(max-width:760px){.brand{font-size:16px}.brand svg{width:28px}.right,header{gap:6px}.secure,#filename,#art,#homefoot span{display:none}#welcome,.how{grid-template-columns:1fr}.how{gap:22px}#privacy{flex-wrap:wrap}#privacy>div{flex:1 1 200px}#privacy nav{margin-left:42px}#editor{height:auto;display:flex;flex-direction:column-reverse}#viewer{height:74dvh}.scrollpanel{max-height:none}#home{margin-top:42px}#intro .actions button{padding:12px}#foot{position:sticky;bottom:0;background:white}#status{font-size:12px}}

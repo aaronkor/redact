@@ -25,11 +25,11 @@ files = {
 }
 for path in """
 README.md CONTRIBUTING.md SECURITY.md THIRD_PARTY.md LICENSE package.json package-lock.json
-build.mjs scripts/package_release.py docs/architecture.md docs/releases.md
+build.mjs scripts/package_release.py docs/architecture.md docs/releases.md docs/hosting.md vercel.json
 src/font.js src/ocr.js src/index.html src/prompt.txt src/rules.js src/sample.pdf
 src/style.css src/ui.js src/worker.js tests/requirements.txt tests/font.py
 tests/sample.py tests/browser_test.py tests/verify.py tests/rules.test.mjs
-tests/worker.test.mjs tests/visibility.test.mjs tests/check_archive.py
+tests/worker.test.mjs tests/visibility.test.mjs tests/check_archive.py tests/web_test.py
 rules.schema.json sample-rules.json
 """.split() + ["START HERE.txt"]:
     files["source/" + path] = root / path
