@@ -1,4 +1,4 @@
-redact   /   Windows quick start
+redact   /   Desktop quick start
 For ordinary searchable PDFs
 
 GET STARTED

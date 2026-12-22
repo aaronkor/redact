@@ -40,3 +40,25 @@ test("malformed and unsupported profiles fail before matching", () => {
     {areas:[{page:"all",box:[0,0,1,2]}]},{areas:[{page:2,box:[0,0,0,1]}]}
   ]) assert.throws(() => checkRules({...emptyRules(), ...patch},2));
 });
+
+test("zero-width characters, typographic dashes and compatibility glyphs match", () => {
+  const original = "oﬃce–A\u200b17";
+  assert.deepEqual(matches("😀 " + original, {terms:["OFFICE-A17"]}), [[0,original]]);
+});
+
+test("boundary values for normalized rectangles and term lengths", () => {
+  const rules = {...emptyRules(), areas:[{page:"all",box:[0,0,1,1]}, {page:1,box:[0.2,0.3,0.4,0.5]}]};
+  assert.equal(checkRules(rules,1), rules);
+  for (const box of [[0,0,NaN,1], [-1,0,1,1], [0,0,1], [0,0,1,"1"], [0,1,1,0]]) {
+    assert.throws(()=>checkRules({...rules,areas:[{page:1,box}]}));
+  }
+  checkRules({...rules,terms:["a".repeat(300)]});
+  for (const terms of [["a".repeat(301)], Array(501).fill("a"), ["\u200B"], [null]]) {
+    assert.throws(()=>checkRules({...rules,terms}));
+  }
+});
+
+test("disabled detectors leave text untouched and short numbers are ignored", () => {
+  assert.deepEqual(matches("x@example.net 123456789", {}), []);
+  assert.deepEqual(matches("123456", {patterns:["phone","long_number"]}), []);
+});

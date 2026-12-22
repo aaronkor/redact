@@ -10,7 +10,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test tests/rules.test.mjs",
+    "test": "node --test --experimental-test-coverage --test-coverage-include=src/rules.js --test-coverage-include=src/worker.js --test-coverage-lines=95 --test-coverage-functions=90 --test-coverage-branches=80 tests/rules.test.mjs tests/worker.test.mjs",
     "package": "npm run build && python scripts/package_release.py"
   },
   "dependencies": {

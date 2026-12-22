@@ -1,24 +1,19 @@
-# Preparing a GitHub release
+# Publishing a tested release
 
-The build and test commands do not publish anything. A private repository restricts access to its releases. Changing repository visibility also exposes repository history. Review that history and any issues, workflows and drafts before making the project public.
+Open **Actions → Test and release → Run workflow**. Choose **main** and enter the exact version from package.json, for example `1.0.0`. Leaving the version blank only runs checks. A successful release creates a matching tag and publishes a GitHub Release visible to everyone with access to the repository. The workflow never changes repository visibility.
 
-1. Update the version in package.json and package-lock.json together. Use a clean checkout of the intended commit on main. Confirm that the release tag and assets do not already exist.
-2. Run the [development and browser checks](../CONTRIBUTING.md). Smoke-test an extracted build from a local folder on Windows with current Edge. Verify both appearance and text with an independent PDF reader. Document any untested environments.
-3. Run `npm run package`. This creates a ZIP and its SHA-256 checksum under `dist`. Inspect the contents, test the embedded sample offline and verify that all inputs are public-safe. Review AGPL source availability for the bundled dependency versions.
-4. To prepare a draft with the GitHub CLI, run these commands in PowerShell with a GitHub account authorised to manage releases.
+Alternatively, push a new version tag such as `v1.0.0` at the intended commit. The tag must match the package version. Use one method per version. Never move a published tag. For future versions update package.json and package-lock.json together, for example with `npm version patch --no-git-tag-version`, and commit the change first.
 
-```powershell
-$version = (Get-Content -Raw package.json | ConvertFrom-Json).version
-$commit = git rev-parse HEAD
-gh release create "v$version" "dist/redact-$version.zip" "dist/redact-$version.zip.sha256" --repo aaronkor/redact --target $commit --title "redact $version" --draft --generate-notes
-```
+## What the workflow enforces
 
-For the first release, replace the generated notes if needed. Include installation instructions, known limitations, the tested platforms and a link to matching source. Review the draft in GitHub Releases and publish when ready. Publishing the draft and changing repository visibility are separate decisions.
+1. A read-only job checks versions, installs locked npm dependencies, runs the rules and worker tests with minimum coverage thresholds and builds a portable ZIP. It checks the archive contents against the source and records the SHA-256 digest.
+2. Three separate jobs download that exact artifact on Windows, macOS and Linux. They verify the checksum and open the extracted local HTML in offline Chromium. The tests include a synthetic 100-page PDF and independent verification of the saved documents.
+3. Only a matching tag push or an explicit manual release can enter the publishing job. Only that job receives write permission. It verifies the tested artifact against the original digest and publishes the ZIP and checksum without rebuilding. Normal pushes to main and pull requests only test.
 
-Users can compare the checksum with the download using PowerShell.
+If any check fails, inspect the failed job and fix the cause. Rerun the workflow for a transient failure. For changed source use a new commit and, if a tag already exists, a new version. If publication fails after a draft was created, inspect the draft and its assets before retrying.
 
-```powershell
-Get-FileHash .\redact-1.0.0.zip -Algorithm SHA256
-```
+## Before making the repository public
 
-Substitute the downloaded version. A matching checksum detects a damaged download. It does not authenticate the publisher.
+Review repository history, workflow logs, issues, release notes and any existing assets for sensitive content. Check source availability and required notices for every bundled dependency, especially the matching MuPDF engine source. Test representative synthetic documents manually in supported browsers. Continuous integration cannot certify the application for confidential disclosures.
+
+To build locally, follow [CONTRIBUTING.md](../CONTRIBUTING.md). To check a downloaded file in PowerShell, run `Get-FileHash .\\redact-1.0.0.zip -Algorithm SHA256` and compare the result with the adjacent checksum. Substitute the downloaded version. The checksum detects damage but does not authenticate the publisher.

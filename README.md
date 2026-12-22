@@ -11,7 +11,7 @@ The app runs from one HTML file. It has no backend, analytics, cloud API or acco
 3. Choose **Try a sample**. Import [sample-rules.json](sample-rules.json) via **JSON** to see ten marks across two fictional pages.
 4. Choose **Build review copy**. Check both the page image and the extracted text. Search for “Casey Reed” and “inspection notes”. Only the latter should remain.
 
-Read the [Windows quick start](START%20HERE.txt) before opening sensitive files.
+Read the [Desktop quick start](START%20HERE.txt) before opening sensitive files.
 
 ## What it preserves
 
@@ -44,7 +44,7 @@ npm test
 npm run build
 ```
 
-Open `dist/redact.html` locally. To prepare a versioned ZIP and SHA-256 checksum, install Python 3.10+ and run `npm run package`. See [contributing](CONTRIBUTING.md) for the offline browser tests and [release instructions](docs/releases.md) for preparing a GitHub draft.
+Open `dist/redact.html` locally. To prepare a versioned ZIP and SHA-256 checksum, install Python 3.10+ and run `npm run package`. See [contributing](CONTRIBUTING.md) for the offline browser tests and [release instructions](docs/releases.md) for publishing a tested version with GitHub Actions.
 
 ## Licence
 

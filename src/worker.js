@@ -39,6 +39,7 @@ function extract(list,images=false) {
 }
 function clearOutput(){result?.destroy();result=null;outputText=[];}
 function open(buffer) {
+  guard(!source,"Open each document in a new worker.");
   source=new m.PDFDocument(buffer);
   source.disableJS();
   guard(!source.needsPassword() && source.getTrailer().get("Encrypt").isNull(),"Encrypted PDFs are unsupported. Use an authorized, unencrypted copy.");

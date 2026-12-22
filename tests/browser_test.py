@@ -2,7 +2,8 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import json, os, time, sys
-path=Path("dist/redact.html").resolve().as_uri()
+app=Path("tmp/Release build/redact.html" if "--package" in sys.argv else "dist/redact.html").resolve()
+path=app.as_uri()
 tmp=Path("tmp/pdfs").resolve()
 def check_error(p):
     if p.locator('#errorDialog').is_visible():
@@ -43,9 +44,10 @@ def run():
         remote=[];errors=[]
         p.on("pageerror",lambda e:(errors.append(str(e)),print('ERROR',str(e)[:250],flush=True)))
         p.on("console",lambda c:print("console",c.type,c.text[:250],flush=True))
-        p.on("request",lambda r: remote.append(r.url) if r.url.startswith(('http:','https:','wss:','ws:')) else None)
+        context.on("request",lambda r: remote.append(r.url) if r.url.startswith(('http:','https:','wss:','ws:')) else None)
+        p.on("websocket", lambda socket: remote.append(socket.url))
         p.on("dialog",lambda d:d.accept())
-        if "--memory" in sys.argv: p.set_content(Path("dist/redact.html").read_text(encoding="utf-8"))
+        if "--memory" in sys.argv: p.set_content(app.read_text(encoding="utf-8"))
         else: p.goto(path)
         snap(p,'home')
         p.click('#agent');assert 'redact' in p.input_value('#prompt');p.click('#promptDialog [data-x]:has-text("Done")')
@@ -53,8 +55,29 @@ def run():
         snap(p,'editor')
         p.click('#json');p.fill('#source','{"version": 1, "patterns": ["execute"]}');p.click('#apply')
         assert p.is_visible('#jsonError')
+        p.fill('#source','{"version":1,"patterns":[],"terms":["first"],"terms":[],"areas":[]}')
+        p.click('#apply')
+        assert "Duplicate" in p.inner_text('#jsonError')
+        p.fill('#source', 'invalid')
+        p.click('#apply')
+        assert "Invalid JSON" in p.inner_text('#jsonError')
         p.click('#rulesDialog [data-x]')
         p.click('#phone');p.click('#long_number')
+        wait(p,'#summary:has-text("10 marks")')
+        p.click('#json')
+        with p.expect_download() as profile_download:
+            p.click('#export')
+        profile_path=tmp/"roundtrip.json"
+        profile_download.value.save_as(profile_path)
+        saved=json.loads(profile_path.read_text(encoding="utf-8"))
+        assert saved["terms"] == ["Casey Reed"] and saved["areas"] == []
+        assert set(saved["patterns"]) == {"email","phone","long_number"}
+        p.fill("#source","")
+        p.set_input_files("#jsonFile",profile_path)
+        p.locator("#source").press("End")
+        from playwright.sync_api import expect
+        expect(p.locator("#source")).to_have_value(json.dumps(saved,indent=2))
+        p.click("#apply")
         wait(p,'#summary:has-text("10 marks")')
         p.click('#next');wait(p,"#sheet:visible")
         box=p.locator('#boxes').bounding_box()
@@ -73,14 +96,31 @@ def run():
         p.click('#undo')
         wait(p,'#summary:has-text("10 marks")')
         close_file(p)
+        assert p.input_value("#terms")=="" and not p.inner_text("#layer")
         open_doc(p,"edge")
+        assert not p.is_enabled("#prepare")
+        assert "Invisible text" in p.inner_text("#warning")
+        p.fill("#terms","REPLACE_PERSON_1")
+        wait(p,'#noMatch:visible')
+        assert not p.is_enabled("#prepare")
         rules(p,{"version":1,"terms":["Alex Smith"],"patterns":["email"],"areas":[{"page":3,"box":[0,0,0.8,0.2]}]})
         export(p,'edge');close_file(p)
-        for name in ['form','locked','redact']:
+        (tmp/'corrupt.pdf').write_bytes(b"PRIVATE_VALUE_INVALID")
+        for name,reason in [('form','forms'),('locked','Encrypted'),('redact','unapplied'),('corrupt','processing stopped')]:
             p.set_input_files('#file',tmp/(name+'.pdf'));p.wait_for_selector('#errorDialog[open]')
+            assert reason in p.inner_text("#message") and "PRIVATE_VALUE" not in p.inner_text("#message")
             print('rejected',name,p.inner_text('#message'),flush=True);p.click('#errorDialog [data-x]')
+        open_doc(p)
+        rules(p,{"version":1,"terms":[],"patterns":[],"areas":[{"page":"all","box":[0,0.89,1,1]}]})
+        assert "2 marks" in p.inner_text("#summary")
+        p.check("#skip")
+        export(p,"omit")
+        assert "No search text" in p.inner_text("#layer")
+        assert "1 with search text" in p.inner_text("#resultInfo")
+        close_file(p)
         open_doc(p,'hundred')
         rules(p,{"version":1,"terms":["Casey Reed"],"patterns":["email","long_number","phone"],"areas":[]})
+        assert '500 marks on 100 of 100 pages' in p.inner_text('#summary')
         p.fill('#page','100');p.press('#page','Enter');wait(p,'#sheet:visible')
         assert 'Page 100' in p.inner_text('#status')
         export(p,'hundred','216')

@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import test, {before} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {emptyRules} from "../src/rules.js";
+
+// Each fresh worker owns one document. Keep MuPDF and the PDF data path real.
+async function worker() {
+  const messages=[];
+  globalThis.self={};
+  globalThis.postMessage = message => messages.push(message);
+  await import("../src/worker.js");
+  const receive=self.onmessage;
+  return async (op,arg)=>{
+    messages.length=0;
+    await receive({data:{id:1,op,arg}});
+    const reply=messages.at(-1);
+    assert.equal(reply.id,1);
+    if(reply.error) throw new Error(reply.error);
+    return reply.value;
+  };
+}
+const demo=readFileSync("src/sample.pdf");
+const profile=JSON.parse(readFileSync("sample-rules.json","utf8"));
+
+let call, pages;
+before(async()=>{
+  call=await worker();
+  pages=await call("open",demo);
+});
+
+test("a second document cannot leak the first document into another session",async()=>{
+  await assert.rejects(call("open", demo), /new worker/);
+  assert.equal(pages.length,2);
+});
+
+test("a failed plan blocks a subsequent build",async()=>{
+  await assert.rejects(call("plan",{...profile,patterns:["invalid"]}));
+  await assert.rejects(call("build",{dpi:144,omit:[]}),/Add a mark/);
+});
+
+test("build refuses missing marks, invalid rules and unsupported resolution",async()=>{
+
+  const none=await call("plan",{...emptyRules(),terms:["unknown"]});
+  assert.deepEqual(none.terms,[0]);
+  await assert.rejects(call("build",{dpi:144,omit:[]}),/Add a mark/);
+  await call("plan",profile);
+  await assert.rejects(call("build",{dpi:72,omit:[]}),/resolution/);
+  await assert.rejects(call("plan",{...profile,areas:[{page:3,box:[0,0,1,1]}]}));
+  await assert.rejects(call("build",{dpi:144,omit:[]}),/Add a mark/);
+});
+
+test("redact, rebuild, search and discard without stale results",async()=>{
+
+  const view={index:0,scale:1,final:false};
+  const original=await call("view",view);
+  assert.match(original.text,/Casey Reed/);
+  const plan=await call("plan",profile);
+  assert.equal(plan.total,10);
+  assert.deepEqual(plan.terms,[3]);
+  assert.equal(plan.counts.email,3);
+  const {bytes,noText}=await call("build",{dpi:144,omit:[]});
+  assert.equal(Buffer.from(bytes.subarray(0,5)).toString(),"%PDF-");
+  assert.deepEqual(noText,[]);
+  assert.deepEqual(await call("search","casey"),[]);
+  assert.deepEqual(await call("search","INSPECTION NOTES"),[1,2]);
+  const output=await call("view",{...view,final:true});
+  assert.doesNotMatch(output.text,/casey|example\.|555-0146/i);
+  assert.notDeepEqual(original.png,output.png);
+  await call("discard");
+  assert.deepEqual(await call("search","inspection notes"),[]);
+});
+
+test("repeating and page-specific marks scale correctly and all layers can be omitted",async()=>{
+  const [p]=pages;
+  const {sets}=await call("plan",{...emptyRules(),areas:[
+    {page:"all",box:[0,0.5,1,1]}, {page:2,box:[0,0,1,0.5]}
+  ]});
+  assert.deepEqual(sets.map(s=>s.length),[1,2]);
+  assert.deepEqual(sets[0][0].box,[0,p.h/2,p.w,p.h]);
+  const {noText}=await call("build",{dpi:144,omit:[0]});
+  assert.deepEqual(noText,[1,2]);
+  assert.deepEqual(await call("search","Mossfield"),[]);
+});

@@ -1,5 +1,5 @@
 """Verify the outputs of browser_test.py with Poppler, PDFium and pypdf."""
-import re, subprocess
+import re, subprocess, sys
 from pathlib import Path
 from pypdf import PdfReader
 import pypdfium2 as pdfium
@@ -8,7 +8,9 @@ from PIL import Image
 folder=Path('tmp/pdfs')
 def check(file,n,bad):
     path=folder/(file+'-out.pdf')
-    poppler=subprocess.check_output(['pdftotext',str(path),'-']).decode().split('\f')
+    poppler=None
+    if sys.platform.startswith("linux"):
+        poppler=subprocess.check_output(['pdftotext',str(path),'-']).decode().split('\f')
     reader=PdfReader(path,strict=True)
     viewer=pdfium.PdfDocument(path)
     assert len(reader.pages)==len(viewer)==n
@@ -16,8 +18,12 @@ def check(file,n,bad):
     assert all(k not in reader.root_object for k in ['/Names','/Metadata','/AcroForm','/OpenAction','/AA','/Outlines','/OCProperties'])
     for i,page in enumerate(reader.pages):
         assert '/Annots' not in page and '/Metadata' not in page
-        texts=[poppler[i],viewer[i].get_textpage().get_text_bounded(),page.extract_text()]
+        texts=[viewer[i].get_textpage().get_text_bounded(),page.extract_text()]
+        if poppler is not None: texts.append(poppler[i])
         for text in texts:
+            if file=="omit":
+                if i==0: assert not text.strip()
+                else: assert "Morgan" in text
             t=re.sub(r'\s+','',text.casefold())
             for secret in bad:
                 assert secret.casefold() not in t,(file,i+1,secret)
@@ -45,7 +51,13 @@ def check(file,n,bad):
             if i%2==0: black((199,219,263,226))
             else: black((135,631,260,637))
         if file=='edge' and i==2:black((1,1,470,157))
+        if file=='edge' and i==1:black((766.71,183.88,781.83,289.20))
+        if file=="omit":
+            black((1,706,611,791))
+            assert image.crop((0,0,image.width,500)).getextrema()[0][1]>200
+        if file=="demo" and i==1:black((49,39,160,60))
     print(file,n,'pages passed')
 check('hundred',100,['casey','reed','example.','+1(202)','555-0146','843941362001','SOURCE_METADATA_ONLY'])
 check('edge',3,['Alex','Smith','CONFIDENTIAL','INVISIBLEWHITE','COVERED','IMAGE_ONLY','ANNOTATION_SECRET','SECRET_LINK','SECRET_ATTACHMENT','example.'])
 check('demo',2,['casey','reed','example.','+1(202)','555-0146','843941362001'])
+check("omit",2,["Trainingdocument","norealcontactdetails"])
