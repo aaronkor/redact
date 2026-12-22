@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import * as m from "mupdf";
+import fontData from "./font.js";
+import {checkRules,findMatches} from "./rules.js";
+
+let source, pages=[], result, planned, current, outputText=[];
+const RGB=m.ColorSpace.DeviceRGB, ID=m.Matrix.identity;
+m.setLog({error(){},warning(){}});
+class Stop extends Error {}
+const guard=(v,s)=>{ if(!v) throw new Stop(s); };
+const status=(stage,n,total)=>postMessage({stage,n,total});
+const clean=objects=>objects.forEach(o=>o?.destroy());
+const clamp=(a,b,c)=>Math.max(b,Math.min(c,a));
+const pad=(r,d,w,h)=>[clamp(r[0]-d,0,w),clamp(r[1]-d,0,h),clamp(r[2]+d,0,w),clamp(r[3]+d,0,h)];
+const union=(a,b)=>!a ? b.slice() : [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];
+const overlaps=(a,b)=>a[0]<b[2]&&a[1]<b[3]&&b[0]<a[2]&&b[1]<a[3];
+const valid=r=>r[0]<r[2]&&r[1]<r[3]&&r.every(Number.isFinite);
+
+// Ignore replacement text /ActualText. Positions and search strings come from the same glyphs.
+function extract(list,images=false) {
+  const text=list.toStructuredText("clip,ignore-actualtext"+(images?",preserve-images":""));
+  let chars=[],str="",line=0,dir,imageCount=0;
+  try {
+    text.walk({
+      beginLine(_,w,v){line++;dir=v;},
+      onImageBlock(b,t,img){imageCount++; img.destroy();},
+      onChar(c,origin,font,size,q){
+        font.destroy();
+        const xs=[q[0],q[2],q[4],q[6]], ys=[q[1],q[3],q[5],q[7]];
+        const box=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+        const ch={c,line,dir,origin,size,box};
+        for(let j=0;j<c.length;j++)chars.push(ch);
+        str+=c;
+      },
+      endLine(){str+="\n";chars.push(null);}
+    });
+    return {chars,str,imageCount};
+  } finally {text.destroy();}
+}
+function clearOutput(){result?.destroy();result=null;outputText=[];}
+function open(buffer) {
+  source=new m.PDFDocument(buffer);
+  source.disableJS();
+  guard(!source.needsPassword() && source.getTrailer().get("Encrypt").isNull(),"Encrypted PDFs are unsupported. Use an authorized, unencrypted copy.");
+  const root=source.getTrailer().get("Root");
+  guard(root.get("AcroForm","XFA").isNull() && root.get("Perms").isNull() && !root.get("AcroForm","SigFlags").asNumber(),"Signed or dynamic forms need a dedicated PDF editor.");
+  guard(!root.get("AcroForm","Fields").length,"Interactive forms are unsupported. Use an approved, flattened working copy.");
+  const count=source.countPages();
+  guard(count>0 && count<=500,"Choose a document with 1 to 500 pages.");
+  let total=0;
+  for(let i=0;i<count;i++){
+    status("Reading the PDF",i+1,count);
+    const p=source.loadPage(i), [x,y,w,h]=p.getBounds();
+    guard(x===0 && y===0 && w>0 && h>0 && w<=3600 && h<=3600 && w*h<=3200000,"Page "+(i+1)+" has an unsupported size.");
+    const a=p.getObject().get("Annots");
+    let hasNotes=false;
+    for(let j=0;j<a.length;j++){
+      const t=a.get(j,"Subtype").asName();
+      guard(!["Redact","Widget"].includes(t),"Page "+(i+1)+" has an unapplied redaction or form. Resolve it in a trusted PDF editor first.");
+      if(t!=="Link")hasNotes=true;
+    }
+    const list=p.toDisplayList(false);
+    const data=extract(list,true);
+    total+=data.str.length;
+    guard(total<4000000 && data.str.length<100000,"This file has too much text. Use a smaller working copy.");
+    const hidden={ignoreText(t){hidden.found=true;t.destroy();}};
+    const probe=new m.Device(hidden);
+    list.run(probe,ID);probe.close();
+    const warnings=[];
+    if(data.str.trim().length<20) warnings.push("Little or no text");
+    if(data.imageCount)warnings.push("Images");
+    if(hidden.found)warnings.push("Invisible text or OCR");
+    if(hasNotes)warnings.push("Comments or annotations omitted");
+    pages.push({w,h,warnings,...data});
+    clean([probe,list,p]);
+  }
+  m.emptyStore();
+  return pages.map(({w,h,warnings,str})=>({w,h,warnings,chars:str.trim().length}));
+}
+function plan(rules){
+  clearOutput(); planned=null; current=null;
+  checkRules(rules,pages.length);
+  const counts={email:0,phone:0,long_number:0};
+  const terms=rules.terms.map(()=>0);
+  let total=0;
+  const sets=pages.map(({w,h,str,chars},idx)=>{
+    const boxes=new Map();
+    function add(box,id=-1){
+      guard(valid(box),"A mark has invalid bounds on page "+(idx+1)+". Adjust the rule or mark it manually.");
+      const key=box.join(",")+(id<0?"":"/"+id);
+      boxes.set(key,{box,id});
+      guard(boxes.size<5000,"Too many marks on one page. Narrow your rules.");
+    }
+    findMatches(str,rules,(start,end,kind)=>{
+      if(typeof kind==="number")terms[kind]++;
+      else counts[kind]++;
+      let part=null, last, gap=1.5;
+      const emit=()=>{if(part)add(pad(part,gap,w,h));};
+      for(let i=start;i<end;i++){
+        const ch=chars[i]; if(!ch||/\s/u.test(ch.c)) continue;
+        if(ch.line!==last){emit();part=null;last=ch.line;gap=1.5;}
+        part=union(part,ch.box);gap=Math.max(gap,0.09*ch.size);
+      }
+      emit();
+    });
+    rules.areas.forEach(({page,box},id)=>{
+      if(page==="all"||page===idx+1)add(box.map((v,j)=>v*(j%2?h:w)),id);
+    });
+    total+=boxes.size;guard(total<=50000,"Narrow your rules to fewer than 50,000 marks.");
+    return Array.from(boxes.values());
+  });
+  current=rules;planned=sets;
+  return {sets,terms,counts,total};
+}
+function render({index,scale,final}){
+  const {w,h}=pages[index];
+  scale=Math.min(scale,Math.sqrt(10000000/w/h));
+  const page=(final?result:source).loadPage(index);
+  const pix=page.toPixmap(m.Matrix.scale(scale,scale),RGB,false,false);
+  const png=pix.asPNG().slice();
+  clean([pix,page]);
+  return {png,text:final?outputText[index]:pages[index].str};
+}
+
+// Use only painted text for the new layer. Replay non-text drawing operations
+// separately to identify text that makes no visible change (e.g. under a box).
+function separate(list,rect,matrix,bounds) {
+  const base=new m.Pixmap(RGB,bounds,false);
+  base.clear(255);
+  const nontext=new m.DrawDevice(matrix,base), ink=new m.DisplayList(rect);
+  const writer=new m.DisplayListDevice(ink);
+  // MuPDF can supply path objects backed by the display list. Release callback
+  // references synchronously before that list can be destroyed.
+  const callbacks={};
+  for(const method of ["fillPath","strokePath","clipPath","clipStrokePath","clipText","clipStrokeText",
+    "fillImage","fillImageMask","clipImageMask","fillShade","popClip","beginMask","endMask",
+    "beginGroup","endGroup","beginTile","endTile","beginLayer","endLayer"]){
+    callbacks[method]=(...args)=>{
+      try { return nontext[method](...args); }
+      finally { for(const a of args) a?.destroy?.(); }
+    };
+  }
+  for(const method of ["fillText","strokeText"]){
+    callbacks[method]=(...args)=>{
+      try { if(args.at(-1)>0.02)writer[method](...args); }
+      finally { for(const a of args) a?.destroy?.(); }
+    };
+  }
+  const device=new m.Device(callbacks);
+  try{
+    list.run(device,ID);
+    device.close();writer.close();nontext.close();
+    return {base,data:extract(ink)};
+  } catch(err){base.destroy();throw err;}
+  finally{clean([device,writer,nontext,ink]);}
+}
+function coords(b,s,W,H){
+  return [clamp(Math.floor(b[0]*s),0,W),clamp(Math.floor(b[1]*s),0,H),
+    clamp(Math.ceil(b[2]*s),0,W),clamp(Math.ceil(b[3]*s),0,H)];
+}
+function maskPixels(rgb,W,H,rects,verify=false){
+  for(const [left,top,right,bottom] of rects){
+    guard(left>=0&&right<=W&&top>=0&&bottom<=H&&valid([left,top,right,bottom]),"Invalid mask bounds.");
+    for(let y=top;y<bottom;y++){
+      const a=(y*W+left)*3,b=(y*W+right)*3;
+      if(verify){
+        for(let j=a;j<b;j++)guard(rgb[j]===0,"Pixel check failed. No PDF was released.");
+      }else rgb.fill(0,a,b);
+    }
+  }
+}
+function visible(box,rgb,base,s,W,H){
+  const [l,t,r,b]=coords(box,s,W,H);
+  for(let y=t;y<b;y++){
+    for(let k=3*(y*W+l),end=3*(y*W+r);k<end;k++)
+      if(Math.abs(rgb[k]-base[k])>18)return true;
+  }
+  return false;
+}
+const num=x=>String(Math.round(x*10000)/10000);
+const hex4=n=>n.toString(16).padStart(4,"0");
+function code(c,alphabet){
+  if(!alphabet.has(c))alphabet.set(c,alphabet.size+1);
+  guard(alphabet.size<65535,"Too many distinct text characters.");
+  return hex4(alphabet.get(c));
+}
+// Rebuild a word only when every glyph is outside all approved rectangles.
+// Each word has an independent text matrix so gaps never require dummy text.
+function layer(chars,marks,rgb,base,w,h,s,W,H,alphabet){
+  let words=[],word=[],last=-1;
+  function flush(){
+    if(!word.length)return;
+    const group=word;word=[];
+    const first=group[0], [dx,dy]=first.dir,[x,y]=first.origin;
+    const rect=group.reduce((r,c)=>union(r,c.box),null);
+    if(!valid(rect)||rect[0]<-0.01||rect[1]<-0.01||rect[2]>w+0.01||rect[3]>h+0.01)return;
+    if(marks.some(r=>overlaps(r,rect)))return;
+    if(!group.every(g=>valid(g.box)&&visible(g.box,rgb,base,s,W,H)))return;
+    const [l,t,r,b]=rect;
+    const corners=[l*dx+t*dy,r*dx+b*dy,r*dx+t*dy,l*dx+b*dy];
+    const advance=(Math.max(...corners)-Math.min(...corners))/group.length;
+    if(!Number.isFinite(advance)||advance<=0||!Number.isFinite(first.size)||first.size<=0)return;
+    const a=[dx*advance,-dy*advance,dy*first.size,dx*first.size,x,h-y];
+    if(!a.every(Number.isFinite))return;
+    const str=group.map(c=>code(c.c,alphabet)).join("");
+    words.push(a.map(num).join(" ")+" Tm <"+str+"> Tj");
+  }
+  for(const ch of chars){
+    if(!ch||/[\s\p{Cc}\p{Cf}\uFFFD]/u.test(ch.c)){flush();continue;}
+    if(ch.line!==last)flush();
+    if(ch===word.at(-1))continue;
+    last=ch.line;word.push(ch);
+  }
+  flush();
+  return words.length?"BT /F 1 Tf 3 Tr\n"+words.join("\n")+"\nET\n":"";
+}
+function installFont(doc,ref,alpha){
+  let entries=[],gids=new Uint8Array((alpha.size+1)*2);
+  for(const [c,n] of alpha){
+    gids[n*2+1]=1;
+    const utf16=c.split("").map(u=>hex4(u.charCodeAt(0))).join("");
+    entries.push("<"+hex4(n)+"> <"+utf16+">");
+  }
+  let map="/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Search-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n";
+  for(let i=0;i<entries.length;i+=100){
+    const batch=entries.slice(i,i+100);
+    map+=batch.length+" beginbfchar\n"+batch.join("\n")+"\nendbfchar\n";
+  }
+  map+="endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n";
+  const bytes=Uint8Array.from(atob(fontData),c=>c.charCodeAt(0));
+  const desc=doc.addObject({Type:"FontDescriptor",FontName:"SearchLayer",Flags:5,FontBBox:[0,-200,1000,800],
+    ItalicAngle:0,Ascent:800,Descent:-200,CapHeight:700,StemV:80,FontFile2:doc.addStream(bytes,{Length1:bytes.length})});
+  const cid=doc.addObject({Type:"Font",Subtype:"CIDFontType2",BaseFont:"SearchLayer",FontDescriptor:desc,DW:1000,
+    CIDSystemInfo:{Registry:"(Adobe)",Ordering:"(Identity)",Supplement:0},CIDToGIDMap:doc.addStream(gids,{})});
+  const f=doc.newDictionary();
+  for(const [k,v] of Object.entries({Type:"Font",Subtype:"Type0",BaseFont:"SearchLayer",Encoding:"Identity-H",
+    DescendantFonts:[cid],ToUnicode:doc.addStream(map,{})})) f.put(k,v);
+  ref.writeObject(f);
+}
+async function buildPage(doc,ref,alpha,i,scale,skip) {
+  const {w,h}=pages[i],page=source.loadPage(i),list=page.toDisplayList(false),matrix=m.Matrix.scale(scale,scale);
+  const pix=list.toPixmap(matrix,RGB,false);
+  let base,data;
+  try {
+    const W=pix.getWidth(),H=pix.getHeight();
+    guard(pix.getStride()===W*3 && pix.getX()===0 && pix.getY()===0,"Unsupported page geometry.");
+    const marks=planned[i].map(a=>a.box);
+    const rects=marks.map(b=>coords(b,scale,W,H));
+    if(!skip && pages[i].str.trim())({base,data}=separate(list,[0,0,w,h],matrix,pix.getBounds()));
+    const rgb=pix.getPixels();
+    maskPixels(rgb,W,H,rects);
+    const text=base?layer(data.chars,marks.map(b=>pad(b,0.75,w,h)),rgb,base.getPixels(),w,h,scale,W,H,alpha):"";
+    // The only pixel stream handed to the new PDF is the already masked RGB buffer.
+    const compressed=await new Response(new Blob([rgb]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer();
+    const im=doc.addRawStream(new Uint8Array(compressed),{Type:"XObject",Subtype:"Image",Width:W,Height:H,
+      ColorSpace:"DeviceRGB",BitsPerComponent:8,Filter:"FlateDecode"});
+    const resources={XObject:{P:im}};
+    if(text)resources.Font={F:ref};
+    const content="q "+num(w)+" 0 0 "+num(h)+" 0 0 cm /P Do Q\n"+text;
+    const pageObj=doc.addPage([0,0,w,h],0,resources,content);
+    doc.insertPage(-1,pageObj);
+    clean([pageObj,im]);
+    return {rects,W,H,hasText:!!text};
+  } finally {clean([base,pix,list,page]);}
+}
+async function build({dpi,omit}){
+  guard(current && planned.some(a=>a.length),"Add a mark before preparing a copy.");
+  guard([144,216].includes(dpi),"Invalid resolution.");
+  clearOutput();
+  const doc=new m.PDFDocument(),font=doc.createObject(),alpha=new Map(),checks=[];
+  let bytes;
+  try{
+    for(let i=0;i<pages.length;i++){
+      status("Rebuilding pages",i+1,pages.length);
+      checks.push(await buildPage(doc,font,alpha,i,dpi/72,omit.includes(i)));
+      if(i%8===7)m.emptyStore();
+    }
+    if(alpha.size)installFont(doc,font,alpha);
+    const out=doc.saveToBuffer("compress,garbage=3");
+    bytes=out.asUint8Array().slice();
+    out.destroy();
+  }finally{clean([font,doc]);m.emptyStore();}
+  const check=new m.PDFDocument(bytes);
+  try{
+    guard(check.countPages()===pages.length,"The output page count changed.");
+    const noText=[];
+    for(let i=0;i<pages.length;i++){
+      status("Checking pixels and text",i+1,pages.length);
+      const page=check.loadPage(i);
+      const {rects,W,H,hasText}=checks[i];
+      const stream=page.getObject().get("Resources","XObject","P").readStream();
+      guard(stream.length===W*H*3,"The page image could not be checked.");
+      maskPixels(stream.asUint8Array(),W,H,rects,true);
+      const t=page.toStructuredText("ignore-actualtext");
+      const str=t.asText();
+      clean([t,stream,page]);
+      findMatches(str,current,()=>{throw new Stop("A rule still matches the search layer on page "+(i+1)+". Inspect that page. Widen the marks or omit its search layer, then try again.");});
+      guard(!hasText||str.trim(),"The text check failed on page "+(i+1)+".");
+      if(!str.trim())noText.push(i+1);
+      outputText.push(str.trim());
+    }
+    result=check;
+    return {bytes,noText};
+  }catch(err){check.destroy();throw err;}
+}
+
+const receive=async({data:{id,op,arg}})=>{
+  try {
+    let value;
+    if(op==="open")value=open(arg);
+    if(op==="plan")value=plan(arg);
+    if(op==="view")value=render(arg);
+    if(op==="build")value=await build(arg);
+    if(op==="discard")clearOutput();
+    if(op==="search")value=outputText.map((t,i)=>t.toLowerCase().includes(arg.toLowerCase())?i+1:0).filter(Boolean);
+    const transfer=value?.bytes?[value.bytes.buffer]:value?.png?[value.png.buffer]:[];
+    postMessage({id,value},transfer);
+  }catch(err){
+    postMessage({id,error:err instanceof Stop?err.message:"PDF processing stopped. Check that the file is a standard, undamaged PDF. If building a copy, try 144 dpi or omit the search layer on the affected page."});
+  }
+};
+self.onmessage=receive;
+for(const e of self.pending||[]) await receive(e);
+delete self.pending;

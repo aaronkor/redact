@@ -1,0 +1,370 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import {emptyRules,checkRules,kinds} from "./rules.js";
+const $=id=>document.getElementById(id);
+const icons={
+ lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',
+ info:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 11v6 M12 7v.5',
+ arrow:'M4 12h16 M14 6l6 6-6 6',next:'M9 6l6 6-6 6',prev:'M15 6l-6 6 6 6',
+ file:'M3 6V4h7l2 3h9v3 M2 10h20l-3 10H4z',
+ close:'M6 6l12 12M18 6 6 18',undo:'M9 5 4 10l5 5 M5 10h10a5 5 0 0 1 0 10h-3',
+ code:'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16',minus:'M5 12h14',plus:'M5 12h14M12 5v14',
+ save:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5'
+};
+for(const e of document.querySelectorAll("i[data-i]")){
+  e.outerHTML='<svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[e.dataset.i]+'"/></svg>';
+}
+let checked=new Set();
+let engine, seq=0, callbacks=new Map(), pages=[], index=0, zoom=0, current=null, areas=[], omitted=new Set(), fileBytes, matches=[];
+let final=false, preview=false, viewID=0, planID=0, debounce, drag, ready=false, pageURL, width=0;
+const show=(id,yes=true)=>$(id).hidden=!yes;
+const write=(id,s)=>$(id).textContent=s;
+const note=(id,s)=>{write(id,s);show(id,!!s);};
+const listen=(id,fn)=>$(id).onclick=fn;
+const pop=id=>$(id).showModal();
+const toBytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const fmt=n=>n===1?"1 page":n+" pages";
+const flags=()=>pages.flatMap((p,i)=>p.warnings.length?[i]:[]);
+const marked=()=>current?.sets.flatMap((a,i)=>a.length?[i]:[])||[];
+function fatal(msg){
+  $("busy").close();write("message",msg);if(!$("errorDialog").open)pop("errorDialog");
+}
+function closeFile(){
+  if(engine)engine.terminate();
+  engine=null;callbacks.clear(); clearTimeout(debounce);viewID++;planID++;
+  pages=[];areas=[];omitted.clear();index=0;zoom=0;final=false;preview=false;fileBytes=null;current=null;ready=false;drag=null;matches=[];
+  $("paper").removeAttribute("src");$("boxes").replaceChildren();
+  if(pageURL)URL.revokeObjectURL(pageURL);
+  for(const id of ["file","terms","test","source","jsonFile"])$(id).value="";
+  for(const id of ["summary","filename","layer","status","message","noText","noMatch","jsonError","planError","warning"])write(id,"");
+  document.querySelectorAll('input[type="checkbox"]').forEach(c=>c.checked=false);
+  document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+  show("home");show("editor",false);show("close",false);show("sheet",false);
+}
+function progress(stage,n,total){
+  write("progressLabel",stage);write("progressCount",n?"Page "+n+" of "+total:"Starting the local PDF engine…");
+  if(n){$("progress").max=total;$("progress").value=n;}else $("progress").removeAttribute("value");
+  if(!$("busy").open)pop("busy");
+}
+function startWorker(){
+  const url=URL.createObjectURL(new Blob([atob($("engine").textContent)],{type:"text/javascript"}));
+  engine=new Worker(url);
+  engine.onmessage=({data})=>{
+    URL.revokeObjectURL(url);
+    if(data.bootFailed){closeFile();fatal("This browser could not start the local engine. Use a current version of Edge or Chrome.");return;}
+    if(data.stage){progress(data.stage,data.n,data.total);return;}
+    const pending=callbacks.get(data.id);if(!pending)return;
+    callbacks.delete(data.id);
+    if(data.error)pending.reject(new Error(data.error));else pending.resolve(data.value);
+  };
+  engine.onerror=()=>{URL.revokeObjectURL(url);closeFile();fatal("The local PDF engine stopped. Reopen the HTML in a current version of Edge or Chrome and try again.");};
+}
+function call(op,arg,transfer=[]){
+  const id=++seq;
+  return new Promise((resolve,reject)=>{
+    callbacks.set(id,{resolve,reject});engine.postMessage({op,id,arg},transfer);
+  });
+}
+async function openFile(file){
+  if(engine)return;
+  if(file&&file.size>200*1024*1024)return fatal("Choose a PDF smaller than 200 MB.");
+  try{
+    progress("Opening PDF");
+    startWorker();
+    const token=engine;
+    const data=file?await file.arrayBuffer():toBytes($("demoData").textContent).buffer;
+    if(engine!==token)return;
+    pages=await call("open",data,[data]);
+    $("busy").close();
+    write("filename",file?file.name:"Practice document.pdf");
+    show("home",false);show("editor");show("close");setStage(false);
+    write("pageCount","/ "+pages.length);
+    const n=flags().length;
+    write("scanInfo",n?fmt(n)+" with images, little text, invisible text or omitted annotations. Check visually. No OCR.":"No scan warnings. Check every page visually for missed details.");
+    $("flagged").disabled=!n;$("flagged").querySelector("span").textContent=n;
+    const rules=emptyRules();
+    if(!file){rules.patterns=["email"];rules.terms=["Casey Reed"];}
+    setRules(rules);await drawPage(true);
+  }catch(err){closeFile();fatal(err.message);}
+}
+function setStage(isFinal){
+  final=isFinal;checked.clear();
+  for(const id of ["editPanel","prepare","mode"])show(id,!isFinal);
+  for(const id of ["finalPanel","saveControls","outTag"])show(id,isFinal);
+  $("approved").checked=false;$("save").disabled=true;
+  $("test").value="";show("match",false);write("found","Checks the new text layer across all pages.");
+  $(isFinal?"finalPanel":"editPanel").scrollTop=0;
+  setPreview(false);
+}
+function getRules(){
+  return checkRules({version:1,terms:$("terms").value.split("\n").map(t=>t.trim()).filter(Boolean),
+    patterns:kinds.filter(k=>$(k).checked),areas},pages.length);
+}
+function setRules(rules){
+  areas=rules.areas;
+  $("terms").value=rules.terms.join("\n");
+  for(const k of kinds)$(k).checked=rules.patterns.includes(k);
+  $("repeat").checked=false;
+  refresh();
+}
+function refresh(wait=0){
+  const token=++planID;
+  clearTimeout(debounce);
+  current=null;show("planError",false);show("noMatch",false);
+  $("prepare").disabled=true;$("marked").disabled=true;
+  write("summary","Finding matches…");
+  $("boxes").replaceChildren();
+  debounce=setTimeout(async()=>{
+    try{
+      const rules=getRules(), data=await call("plan",rules);
+      if(token!==planID)return;
+      current=data;
+      write("summary",data.total?(data.total+(data.total===1?" mark on ":" marks on ")+marked().length+" of "+fmt(pages.length)):"Select a rule or draw on the page to begin.");
+      for(const k of kinds)write("n"+k,$(k).checked?data.counts[k]:"");
+      const miss=data.terms.flatMap((n,i)=>n?[]:[i+1]);
+      const placeholder=rules.terms.some(t=>/REPLACE_/i.test(t));
+      note("noMatch",placeholder?"Replace placeholder terms with local values before continuing.":
+        miss.length?"No matches for term numbers "+miss.join(", ")+". Check spelling, images and text variants.":"");
+      write("narea","("+areas.length+")"); $("undo").disabled=!areas.length;
+      $("marked").querySelector("span").textContent=marked().length;
+      $("marked").disabled=!data.total;
+      $("prepare").disabled=!data.total||placeholder;
+      drawBoxes();
+    }catch(err){if(token===planID){note("planError",err.message);write("summary","Check the rules below.");}}
+  },wait);
+}
+function setPreview(b){
+  preview=b;
+  $("marks").setAttribute("aria-pressed",String(!b));$("black").setAttribute("aria-pressed",String(b));
+  $("boxes").classList.toggle("preview",b);
+  if(pages.length)drawBoxes();
+}
+function place(el,b,w=1,h=1){
+  Object.assign(el.style,{left:100*b[0]/w+"%",top:100*b[1]/h+"%",width:100*(b[2]-b[0])/w+"%",height:100*(b[3]-b[1])/h+"%"});
+}
+function drawBoxes(){
+  const boxes=$("boxes");boxes.replaceChildren();drag=null;
+  if(!pages.length)return;
+  const {w,h,warnings}=pages[index];
+  const list=current?.sets[index]||[];
+  if(!final)for(const {box,id} of list){
+    const el=document.createElement("div");place(el,box,w,h);
+    if(id>=0){
+      el.className="manual";el.title=areas[id].page==="all"?"Remove from every page":"Remove this box";
+      el.dataset.id=String(id);
+    }
+    boxes.append(el);
+  }
+  const tip=final?"Review the image and the search text for this page.":preview?"Preview only. Switch to Marks to draw.":"Drag to mark an area.";
+  write("status","Page "+(index+1)+"  ·  "+list.length+(list.length===1?" mark":" marks")+"  ·  "+tip);
+  $("skip").checked=omitted.has(index);
+  if(final)reviewState();
+  note("warning",final?(!($("layer").dataset.has==="yes")?"No searchable text on this page.":""):
+    (warnings.length?warnings.join(" · ")+". Inspect this page manually.":""));
+  show("boxes",!final);
+}
+async function drawPage(reset=false){
+  if(!pages.length)return;
+  const token=++viewID;
+  const {w,h}=pages[index];
+  const vp=$("viewport");
+  const fit=Math.min(vp.clientWidth-38,880);
+  width=Math.max(120,zoom?Math.round(w*zoom):fit);
+  $("page").value=index+1;$("prev").disabled=index===0;$("next").disabled=index===pages.length-1;
+  write("fit",zoom?Math.round(100*zoom)+"%":"Fit width");
+  $("plus").disabled=zoom>=3.5;$("minus").disabled=!!zoom&&zoom<=0.4;
+  const sheet=$("sheet");
+  ready=false;sheet.style.visibility="hidden";show("sheet");
+  sheet.style.width=width+"px";sheet.style.height=(width*h/w)+"px";
+  if(reset){vp.scrollTop=0;vp.scrollLeft=0;}
+  write("status","Loading page "+(index+1)+"…");
+  if(final){$("reviewed").disabled=true;write("layer","Loading…");$("save").disabled=true;}
+  const scale=Math.max(1,Math.min(4,width/w*Math.max(1.5,devicePixelRatio)));
+  try{
+    const {png,text}=await call("view",{index,scale,final});
+    if(token!==viewID)return;
+    if(pageURL)URL.revokeObjectURL(pageURL);
+    pageURL=URL.createObjectURL(new Blob([png],{type:"image/png"}));
+    $("paper").src=pageURL;
+    await $("paper").decode();
+    if(token!==viewID)return;
+    if(final){
+      write("layer",text||"No search text on this page.");$("layer").scrollTop=0;
+      $("layer").dataset.has=text?"yes":"no";
+      $("save").disabled=!$("approved").checked;
+    }
+    drawBoxes();
+    sheet.style.visibility="visible";ready=true;if(final)reviewState();
+  }catch(err){if(token===viewID){write("status","Page could not be displayed.");fatal(err.message);}}
+}
+function gotoPage(n){
+  if(!pages.length)return;
+  index=Math.max(0,Math.min(pages.length-1,Number.isInteger(n)?n:index));
+  drawPage(true);
+}
+function jump(list){
+  if(!list.length)return;
+  gotoPage(list.find(i=>i>index)??list[0]);
+}
+function changeZoom(factor){
+  zoom=factor?Math.max(.4,Math.min(3.5,factor*width/pages[index].w)):0;
+  drawPage();
+}
+function point(e){
+  const box=$("boxes").getBoundingClientRect();
+  const bound=v=>Math.min(1,Math.max(0,v));
+  return [bound((e.clientX-box.left)/box.width),bound((e.clientY-box.top)/box.height)];
+}
+function rect(e){
+  const [x,y]=point(e),[a,b]=drag.start;
+  return [Math.min(x,a),Math.min(y,b),Math.max(x,a),Math.max(y,b)];
+}
+$("boxes").onpointerdown=e=>{
+  if(e.button!==0||preview||final||!ready||!current||drag)return;
+  const target=e.target.dataset.id;
+  const el=document.createElement("div");el.className="manual";el.style.pointerEvents="none";
+  drag={start:point(e),el,target};
+  $("boxes").setPointerCapture(e.pointerId);
+  $("boxes").append(el);
+};
+$("boxes").onpointermove=e=>{if(drag)place(drag.el,rect(e));};
+$("boxes").onpointercancel=()=>{drag?.el.remove();drag=null;};
+$("boxes").onpointerup=e=>{
+  if(!drag)return;
+  const box=rect(e),{el,target}=drag;el.remove();drag=null;
+  if((box[2]-box[0])*width>3&&(box[3]-box[1])*$("sheet").clientHeight>3){
+    areas.push({page:$("repeat").checked?"all":index+1,box});
+  }else if(target!==undefined){
+    if(areas[target].page==="all"&&!confirm("Remove this box from every page?"))return;
+    areas.splice(Number(target),1);
+  }else return;
+  refresh();
+};
+function download(data,type,name){
+  const url=URL.createObjectURL(new Blob([data],{type}));
+  const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+function reviewState(){
+  $("reviewed").checked=checked.has(index);
+  $("reviewed").disabled=!ready;
+  $("unreviewed").disabled=checked.size===pages.length;
+  write("reviewStatus",checked.size+" of "+pages.length+" checked");
+}
+listen("reviewed",()=>{
+  if($("reviewed").checked)checked.add(index);else checked.delete(index);
+  reviewState();
+});
+listen("unreviewed",()=>jump(pages.flatMap((_,i)=>checked.has(i)?[]:[i])));
+function readRules(){
+  let obj;
+  try{obj=JSON.parse($("source").value);}
+  catch{throw new Error("Invalid JSON. Use a single object without code fences or comments.");}
+  const parsed=checkRules(obj,pages.length);
+  const tokens=$("source").value.match(/"(?:[^"\\]|\\.)*"\s*:?/g)||[];
+  if(tokens.filter(s=>s.endsWith(":")).length!==4+2*parsed.areas.length)
+    throw new Error("Duplicate keys detected. Provide exactly one value per field.");
+  return parsed;
+}
+function fromJSON(save){
+  try {
+    const r=readRules();
+    if(save)download(JSON.stringify(r,null,2),"application/json","private-rules.json");
+    else{setRules(r);setPreview(false);$("rulesDialog").close();}
+    note("jsonError","");
+  }catch(err){note("jsonError",err.message);}
+}
+function promptAgent(){write("copy","Copy prompt");pop("promptDialog");}
+listen("json",()=>{
+  try{
+    $("source").value=JSON.stringify(getRules(),null,2);
+    show("jsonError",false);pop("rulesDialog");
+  }catch(e){fatal(e.message);}
+});
+listen("load",()=>$("jsonFile").click());
+$("jsonFile").onchange=async()=>{
+  const f=$("jsonFile").files[0];if(!f)return;
+  $("jsonFile").value="";
+  if(f.size>1e6)return note("jsonError","Rules file exceeds 1 MB.");
+  try{$("source").value=await f.text();note("jsonError","");}
+  catch{note("jsonError","This rules file could not be read.");}
+};
+listen("apply",()=>fromJSON(false));listen("export",()=>fromJSON(true));
+for(const id of ["howTo","guidePrompt","agent"])listen(id,promptAgent);
+listen("copy",async()=>{
+  try{await navigator.clipboard.writeText($("prompt").value);write("copy","Copied");}
+  catch{$("prompt").select();write("copy","Press Ctrl+C");}
+});
+listen("help",()=>pop("guide"));
+listen("close",()=>pop("closeDialog"));
+listen("discard",closeFile);listen("cancel",closeFile);
+$("busy").oncancel=e=>e.preventDefault();
+for(const b of document.querySelectorAll("[data-x]"))b.onclick=()=>b.closest("dialog").close();
+listen("choose",()=>$("file").click());
+$("file").onchange=()=>{if($("file").files[0])openFile($("file").files[0]);};
+listen("sample",()=>openFile());
+document.ondragover=e=>{e.preventDefault();if(!engine)document.body.classList.add("drag");};
+document.ondragleave=()=>document.body.classList.remove("drag");
+document.ondrop=e=>{
+  if(e.dataTransfer.files.length||!["TEXTAREA","INPUT"].includes(e.target.tagName))e.preventDefault();
+  document.body.classList.remove("drag");
+  if(!engine && !document.querySelector("dialog[open]") && e.dataTransfer.files[0])openFile(e.dataTransfer.files[0]);
+};
+$("terms").oninput=()=>refresh(260);
+for(const k of kinds)$(k).onchange=()=>refresh();
+listen("undo",()=>{areas.pop();refresh();});
+listen("marked",()=>jump(marked()));listen("flagged",()=>jump(flags()));
+listen("marks",()=>setPreview(false));listen("black",()=>setPreview(true));
+$("skip").onchange=()=>{if($("skip").checked)omitted.add(index);else omitted.delete(index);};
+listen("prev",()=>gotoPage(index-1));listen("next",()=>gotoPage(index+1));
+listen("plus",()=>changeZoom(1.22));listen("minus",()=>changeZoom(1/1.22));listen("fit",()=>changeZoom(0));
+$("page").onchange=()=>gotoPage(Number($("page").value)-1);
+$("page").onkeydown=e=>{if(e.key==="Enter")$("page").blur();};
+document.onkeydown=e=>{
+  if(!engine||document.querySelector("dialog[open]")||["INPUT","TEXTAREA","SELECT"].includes(e.target.tagName))return;
+  if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+    e.preventDefault();gotoPage(index+(e.key==="ArrowLeft"?-1:1));
+  }
+};
+let resizeTimer;
+window.onresize=()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(!zoom&&pages.length&&!$("busy").open)drawPage();},160);};
+listen("prepare",()=>{
+  if(!current?.total)return;
+  write("totals",$("summary").textContent+". The copy will contain "+fmt(pages.length)+".");
+  const notes=[];
+  if(flags().length)notes.push("Visually inspect "+fmt(flags().length)+" with warnings.");
+  if(omitted.size)notes.push("Search text omitted by request on "+fmt(omitted.size)+".");
+  if(current.terms.includes(0))notes.push("Some terms had no matches.");
+  note("confirmNote",notes.join(" "));
+  pop("confirm");
+});
+listen("build",async()=>{
+  $("confirm").close();
+  progress("Starting review copy");
+  try{
+    const {bytes,noText}=await call("build",{dpi:Number($("dpi").value),omit:[...omitted]});
+    fileBytes=bytes;
+    write("resultInfo",fmt(pages.length)+" · "+(bytes.length/1048576).toFixed(2)+" MB · "+(pages.length-noText.length)+" with search text");
+    note("noText",noText.length?"No search text on pages "+noText.join(", ")+". Review those images closely.":"");
+    setStage(true);
+    $("busy").close();
+    gotoPage(0);
+  }catch(err){fatal(err.message);}
+});
+let queryToken=0;
+$("test").oninput=async()=>{
+  const term=$("test").value.trim(),n=++queryToken;
+  matches=[];show("match",false);
+  if(!term)return write("found","Checks the new text layer across all pages.");
+  const list=await call("search",term);
+  if(n!==queryToken||!final)return;
+  matches=list.map(v=>v-1);show("match",!!matches.length);
+  write("found",matches.length?"Found on pages "+list.join(", "):"No literal match in searchable text. Check images and spelling variants.");
+};
+listen("match",()=>jump(matches));
+listen("back",()=>{
+  fileBytes=null;call("discard");setStage(false);write("layer","");drawPage();
+});
+$("approved").onchange=()=>{$("save").disabled=!ready||!$("approved").checked;};
+listen("save",()=>{
+  if(final&&fileBytes&&ready&&$("approved").checked)download(fileBytes,"application/pdf","redacted-copy.pdf");
+});
+window.addEventListener("pagehide",closeFile);

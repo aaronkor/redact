@@ -1,0 +1,23 @@
+import {build} from 'esbuild';
+import {readFileSync as read,writeFileSync as write,mkdirSync} from 'node:fs';
+import {gzipSync} from 'node:zlib';
+const text=p=>read(p,'utf8');
+async function bundle(file,format){
+  const out=await build({entryPoints:[file],bundle:true,format,platform:'browser',target:'es2022',
+    plugins:[{name:"mupdf-integration",setup(builder){
+      builder.onLoad({filter:/mupdf\.js$/},({path})=>{
+        // Preserve non-BMP codepoints. Retain callback shade objects while in use.
+        const contents=text(path).replace("String.fromCharCode(libmupdf._wasm_stext_char_get_c(ch))","String.fromCodePoint(libmupdf._wasm_stext_char_get_c(ch))")
+          .replace("new Shade(shade), fromMatrix(ctm)","new Shade(libmupdf._wasm_keep_shade(shade)), fromMatrix(ctm)");
+        return {contents,loader:"js"};
+      });
+    }}],external:['node:fs','module'],write:false,charset:'ascii',legalComments:'inline',define:{'process':'undefined'}});
+  return out.outputFiles[0].text;
+}
+const gz=gzipSync(read("node_modules/mupdf/dist/mupdf-wasm.wasm"),{level:9}).toString("base64");
+const init='globalThis.$libmupdf_wasm_Module={locateFile:()=>"embedded.wasm",print(){},printErr(){},wasmBinary:new Uint8Array(await new Response(new Blob([Uint8Array.from(atob("'+gz+'"),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())};\n';
+const worker='self.pending=[];self.onmessage=e=>self.pending.push(e);(async()=>{'+init+(await bundle('src/worker.js','esm')).replaceAll('import.meta.url','self.location.href')+'})().catch(err=>{postMessage({bootFailed:true});});';
+const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const vars={VERSION:JSON.parse(text("package.json")).version,ENGINE:Buffer.from(worker,'utf8').toString('base64'),DEMO:read('src/sample.pdf').toString('base64'),CSS:text('src/style.css'),LICENSE:escape(text('node_modules/mupdf/LICENSE')),PROMPT:escape(text('src/prompt.txt')),APP:(await bundle('src/ui.js','iife')).replace(/<\/script/gi,'<\\/script')};
+mkdirSync('dist',{recursive:true});
+write('dist/redact.html',text('src/index.html').replace(/%%([A-Z]+)%%/g,(_,k)=>vars[k]));

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "patterns": ["email", "phone", "long_number"],
+  "terms": ["Casey Reed"],
+  "areas": []
+}

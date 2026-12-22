@@ -1,0 +1,90 @@
+"""Run a local, offline browser test from this source folder after building."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import json, os, time, sys
+path=Path("dist/redact.html").resolve().as_uri()
+tmp=Path("tmp/pdfs").resolve()
+def check_error(p):
+    if p.locator('#errorDialog').is_visible():
+        raise RuntimeError(p.locator('#message').inner_text())
+def wait(p,sel):
+    p.wait_for_selector(sel+", #errorDialog[open]",timeout=120000)
+    check_error(p)
+def snap(p,name):
+    p.screenshot(path=tmp/(name+'.png'),full_page=True)
+def open_doc(p,name=None):
+    if name: p.set_input_files("#file",tmp/(name+'.pdf'))
+    else: p.click('#sample')
+    wait(p,"#sheet:visible")
+    wait(p,'#summary:has-text("marks"), #summary:has-text("Select a rule")')
+    print('open',name,p.inner_text('#summary'),p.inner_text('#warning'),flush=True)
+def rules(p,data):
+    p.click('#json');p.fill('#source',json.dumps(data));p.click('#apply')
+    if p.is_visible('#jsonError'):raise RuntimeError(p.inner_text('#jsonError'))
+    wait(p,'#prepare:enabled')
+    print('rules',p.inner_text('#summary'),flush=True)
+def export(p,name,dpi='144'):
+    p.click('#prepare');p.select_option('#dpi',dpi);start=time.time()
+    p.click('#build')
+    wait(p,"#finalPanel:visible")
+    wait(p,"#sheet:visible")
+    print("built",name,time.time()-start,p.inner_text('#resultInfo'),flush=True)
+    assert not p.locator('#save').is_enabled()
+    p.check('#approved')
+    with p.expect_download() as dl:p.click('#save')
+    dl.value.save_as(tmp/(name+'-out.pdf'))
+def close_file(p):
+    p.click('#close');p.click('#discard');wait(p,'#home')
+def run():
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),headless=True)
+        context=browser.new_context(viewport={"width":1366,"height":850},accept_downloads=True,offline=True)
+        p=context.new_page()
+        remote=[];errors=[]
+        p.on("pageerror",lambda e:(errors.append(str(e)),print('ERROR',str(e)[:250],flush=True)))
+        p.on("console",lambda c:print("console",c.type,c.text[:250],flush=True))
+        p.on("request",lambda r: remote.append(r.url) if r.url.startswith(('http:','https:','wss:','ws:')) else None)
+        p.on("dialog",lambda d:d.accept())
+        if "--memory" in sys.argv: p.set_content(Path("dist/redact.html").read_text(encoding="utf-8"))
+        else: p.goto(path)
+        snap(p,'home')
+        p.click('#agent');assert 'redact' in p.input_value('#prompt');p.click('#promptDialog [data-x]:has-text("Done")')
+        open_doc(p)
+        snap(p,'editor')
+        p.click('#json');p.fill('#source','{"version": 1, "patterns": ["execute"]}');p.click('#apply')
+        assert p.is_visible('#jsonError')
+        p.click('#rulesDialog [data-x]')
+        p.click('#phone');p.click('#long_number')
+        wait(p,'#summary:has-text("10 marks")')
+        p.click('#next');wait(p,"#sheet:visible")
+        box=p.locator('#boxes').bounding_box()
+        p.mouse.move(box['x']+60,box['y']+53)
+        p.mouse.down();p.mouse.move(box['x']+270,box['y']+92,steps=10);p.mouse.up()
+        wait(p,'#boxes .manual')
+        p.click('#black');snap(p,'preview')
+        export(p,'demo','216')
+        p.fill('#test','inspection notes')
+        wait(p,'#match')
+        assert '1, 2' in p.inner_text('#found')
+        p.check('#reviewed');p.click('#unreviewed');wait(p,'#sheet:visible')
+        assert 'Page 2' in p.inner_text('#status')
+        snap(p,'final')
+        p.click('#back');wait(p,'#sheet:visible')
+        p.click('#undo')
+        wait(p,'#summary:has-text("10 marks")')
+        close_file(p)
+        open_doc(p,"edge")
+        rules(p,{"version":1,"terms":["Alex Smith"],"patterns":["email"],"areas":[{"page":3,"box":[0,0,0.8,0.2]}]})
+        export(p,'edge');close_file(p)
+        for name in ['form','locked','redact']:
+            p.set_input_files('#file',tmp/(name+'.pdf'));p.wait_for_selector('#errorDialog[open]')
+            print('rejected',name,p.inner_text('#message'),flush=True);p.click('#errorDialog [data-x]')
+        open_doc(p,'hundred')
+        rules(p,{"version":1,"terms":["Casey Reed"],"patterns":["email","long_number","phone"],"areas":[]})
+        p.fill('#page','100');p.press('#page','Enter');wait(p,'#sheet:visible')
+        assert 'Page 100' in p.inner_text('#status')
+        export(p,'hundred','216')
+        print('Network',remote,'JS errors',errors,flush=True)
+        assert not remote and not errors
+        browser.close()
+if __name__=='__main__':run()

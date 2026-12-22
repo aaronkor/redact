@@ -1,0 +1,22 @@
+{
+  "name": "redact",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline PDF redaction with reusable JSON rules and searchable output",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/rules.test.mjs",
+    "package": "npm run build && python scripts/package_release.py"
+  },
+  "dependencies": {
+    "mupdf": "1.28.6"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.11"
+  }
+}

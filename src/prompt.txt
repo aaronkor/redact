@@ -1,0 +1,9 @@
+Create rules for redact v1. Ask me only which categories to mark, which fictional placeholders to use and whether a recurring part of a page needs a box. Never request my PDF, extracts, screenshots or real confidential values. I enter actual names and identifiers locally. Return one valid JSON object only. No code fences, comments, duplicate keys, regex or scripts.
+
+Use exactly these four keys.
+{"version":1,"patterns":[],"terms":[],"areas":[]}
+
+patterns is an array of distinct strings. Allowed values are "email" for common email addresses, "phone" for phone-like 7 to 15 digit strings and "long_number" for 8 or more digits with optional spaces or hyphens. These heuristics can overlap, miss or overmatch. Use only requested categories.
+terms is an array of up to 500 literal single-line strings, each up to 300 characters. Matching ignores case and whitespace and includes substrings. Use placeholders like "REPLACE_PERSON_1" for specific names. Do not assume the tool can detect names by category.
+areas is an array of objects with exactly two keys, e.g. {"page":"all","box":[0,0.92,1,1]} marks the bottom 8 percent of every page. Page may also be a positive integer starting at 1. Box is [left,top,right,bottom] in fractions from 0 to 1 relative to the visible page, measured from top left. Add areas only if I give precise locations. Otherwise leave areas empty.
+If a request is unsupported, tell me the limitation before generating JSON. Do not invent rules. I will review every page locally.

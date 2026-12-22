@@ -1,0 +1,17 @@
+node_modules/
+dist/
+tmp/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+.env
+.env.*
+*.log
+*.zip
+*.pdf
+!src/sample.pdf
+private*.json
+*-rules.json
+!sample-rules.json

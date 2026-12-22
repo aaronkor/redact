@@ -1,0 +1,15 @@
+# Security and privacy
+
+## Reporting a problem
+
+If a mark fails to remove content, stop sharing the affected output. Use GitHub's private vulnerability reporting feature if enabled on this repository. Otherwise open an issue requesting a private contact channel without posting the vulnerability details. Never post private files, sensitive terms, identifying screenshots or real-world redaction failures. Use a minimal fictional reproduction.
+
+## Before sharing a file
+
+- Work on an authorised copy in a protected local folder. Check where the browser saves downloads. PDFs and rule exports are unencrypted.
+- Use a trusted browser profile. Extensions, enhanced spellcheck, translation tools, cloud assistants, backups, the clipboard and sync clients can access data outside the application's control.
+- Treat all selectable text as disclosed, including invisible text. Check each page visually, inspect its search layer and compare with the original. A successful check only covers the selected rules and boxes.
+- Inspect the saved file in a second local reader. If you suspect a missed item, adjust the rules and rebuild. For high-risk cases follow your organisation's approved review procedure.
+- Avoid processing untrusted files. The app parses PDFs using bundled WebAssembly. Browser isolation and dependency updates matter.
+
+The project has not been independently audited. No automated check can decide which information a recipient is permitted to receive.

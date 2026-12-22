@@ -1,0 +1,122 @@
+redact   /   Windows quick start
+For ordinary searchable PDFs
+
+GET STARTED
+
+1. Extract the ZIP to a local, non-synced folder. Open “redact.html” in
+   an up-to-date Microsoft Edge or Google Chrome. This is the entire app.
+   You do not need an installer, account, web server or internet connection.
+   If your organisation blocks local HTML, ask IT about an approved PDF editor.
+
+2. Choose “Try a sample”. The two-page practice document contains fictional
+   data. Orange boxes come from rules. Drag over the document to add a green
+   box. Choose “Preview” to see filled marks. Return to “Marks” to draw again.
+
+3. Try the sample-rules.json file via JSON > Load JSON file > Use these rules.
+   This replaces all current rules and boxes. The sample rules create ten marks
+   across two pages. One person's name is deliberately left alone. Try entering
+   Morgan Lane on a separate line to see the difference.
+
+4. Choose “Build review copy” and “Build copy”. Compare the copy and the
+   extracted text shown on the left. Search for “Casey Reed” and “inspection
+   notes”. The first should be absent and the second should be found twice,
+   once on each page. Practise reviewing and saving before using a real file.
+
+BEFORE OPENING A CONFIDENTIAL FILE
+
+• Confirm that your organisation allows the tool and that you know what this
+  recipient may see. Keep an untouched original. Work from a local copy.
+• Check the folder where the browser saves downloads. It and the source
+  folder should be protected and outside OneDrive or other sync folders.
+  The saved PDF and JSON are unencrypted.
+• For stronger isolation, disconnect the computer and use an approved browser
+  profile with extensions, sync, translation, cloud assistants and enhanced
+  spellchecking disabled. Reconnect only after closing the file and securing
+  the results. The program makes no network requests. It cannot control the
+  browser, Windows, enterprise monitoring, synced folders or clipboard history.
+• Use trusted, ordinary PDFs. Stop if the file is signed, encrypted, interactive
+  or requires exact vector fidelity, tagged accessibility or the original
+  signature. Some of these conditions block opening. The tool omits annotations
+  and hidden OCR layers, so compare its display to your usual PDF viewer.
+  A dedicated approved PDF editor is a better fit for these cases.
+
+PLAN THE REDACTIONS
+
+Write down what the recipient needs and what must be withheld. If uncertain,
+confirm the scope with the information owner before sending. Review these
+categories as a starting point. Their presence alone is no reason to remove them.
+
+  [ ] Names, initials, aliases, roles, addresses, email and phone details
+  [ ] Account, employee, case, contract, tax or other identifying numbers
+  [ ] Commercial amounts, internal notes and details about third parties
+  [ ] Images, signatures, stamps, letterheads, QR codes and barcodes
+  [ ] Headers, footers, appendices and facts that identify someone indirectly
+
+USING GEMINI OR ANOTHER AGENT
+
+Open “Agent prompt.txt” or select “Get the Gemini prompt” on the home screen.
+Give the agent just this generic prompt and a category-level instruction.
+For example, “Find email addresses and phone numbers. Include placeholders for
+two people.” Never supply your PDF, screenshots, real values or private rules.
+
+After opening a PDF locally, select JSON and paste the agent’s JSON or load a
+file. Select “Use these rules”. Replace placeholder terms locally. Review every
+rule and every page. The app treats JSON as data. There is no agent connection.
+Saving JSON creates a sensitive plaintext file containing all terms and boxes.
+Use a generic profile without private values for future documents, then fill
+in real values locally. Box locations are specific to the document layout.
+Per-page search-text exclusions and the review checklist are session-only.
+
+WORK THROUGH YOUR PDF
+
+1. Open PDF. With your own document, no rules are preselected. Enter literal
+   terms one per line. Include spelling variants, initials, split words and
+   alternate identifiers. Matching is case-insensitive, ignores whitespace
+   and finds substrings within one page. It can cross line or column breaks.
+   Review zero-match terms carefully. Pattern matching is approximate.
+   Phone and long-number categories overlap. Text in pictures is not read.
+
+2. Use the arrows or type a page number and press Enter. “Marked pages”
+   jumps to the next marked page. “Pages to check” cycles through warnings.
+   Even pages with no warnings need review. Draw slightly beyond all edges of
+   signatures, images and missed text. Click a manual box to remove it.
+   “Draw on every page” repeats the next boxes until you turn it off.
+   To remove an automatic mark, refine its rule or replace it with manual boxes.
+
+3. Preview the marks. If a page is a scan, use manual boxes or an approved
+   offline OCR/redaction product. No OCR is included. If an existing cover,
+   hidden text or a complex layout makes the text layer doubtful, select
+   “Omit search text on this page”. That page will be image-only.
+
+4. Build the review copy. Start with 216 dpi. Try 144 dpi for smaller files.
+   The app rebuilds every page from pixels with the marked areas blackened.
+   It adds back eligible words outside the boxes as an invisible search layer.
+   It does not copy original PDF objects, bookmarks, links, attachments, notes,
+   author metadata or previous revisions. Page appearance is rasterised.
+   Small text and vector art may be less sharp. Selection order and search
+   coverage can change, especially for non-Latin text or complex typography.
+   Large image-heavy documents may exceed available memory.
+
+5. Read the resulting image AND the search text of EVERY page. Use the page
+   checklist to track your progress. Check at high zoom for partial letters,
+   missed graphics, clipped lines, over-redaction and omissions. Search for
+   variants of confidential terms and verify that known public words are
+   still searchable. The built-in checks verify marked pixels and recheck
+   text rules. Neither can determine whether every sensitive item was marked.
+   Select “Edit rules” to correct issues and rebuild. The checklist resets.
+
+6. After review, tick the acknowledgement and save. Reopen the saved PDF
+   in another local reader. Verify the page count, search and copy text,
+   and inspect the final pages and redactions. Follow any second-review
+   requirement before sending. Attach only the reviewed PDF. Check the
+   filename carefully. Never send the original, rules or application bundle.
+
+LIMITS AND SUPPORT
+
+The app is a prototype without independent security certification. It has
+been tested on synthetic data. For an especially sensitive disclosure or one
+subject to formal legal requirements, use your approved process and software.
+The app targets up to 500 pages, 200 MB and fewer than 4 million extracted
+characters. Other size and memory limits can apply. Changes are in memory.
+Closing the file, cancelling a build or refreshing loses unsaved rules.
+See source/README.md for technical notes, licensing and reproducible tests.

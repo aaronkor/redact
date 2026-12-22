@@ -1,0 +1,24 @@
+# How redact works
+
+## Components
+
+- `src/rules.js` validates a closed JSON format. It matches literal terms and a small list of built-in patterns. It accepts no arbitrary regex or code. The UI rejects duplicate keys. The schema and agent prompt in the distribution describe the contract.
+- `src/ui.js` uses a dedicated worker and handles page display, marking, private JSON, review and saving. No network APIs are needed for processing. The page prohibits outgoing fetches with a content security policy. No service worker, external resources, storage APIs or upload endpoints are used. Browser and OS facilities remain outside this boundary.
+- `src/worker.js` opens a PDF with document JavaScript disabled. It indexes the displayed page contents without annotation appearances and uses the same glyph positions for matching and preview. Unapplied redactions, forms and encryption are grounds for stopping. It cannot recognise every special or malformed PDF.
+- For output the app creates a new PDF. It blackens the RGB pixels in the approved rectangles before lossless compression. It never grafts the original pages, fonts, images, metadata or PDF objects into the new document. A text-only display list identifies painted glyphs. A separate rendering without text provides a pixel comparison to filter out covered text. Whole words with boxes touching marks are omitted. Text uses a generated metric font, text rendering mode 3 and a Unicode map populated from eligible words.
+- The app reopens the saved bytes, verifies page count and the black areas in the decoded image streams, and reapplies the text and pattern rules to the extracted search layer. The displayed final review uses these bytes. No report containing the original values is created.
+
+## Limitations
+
+Heuristics can overmatch and miss items. Matching depends on the source text encoding and extraction order. An incorrect Unicode map, complex clipping, layers, white text, previously covered content or overprinted glyphs can mislead visibility tests. Searchable text is data disclosed to the recipient even when invisible. Inspect it, omit it on doubtful pages or use a dedicated approved tool. A visual inspection of all pages is essential, including scans and signatures. No OCR or semantic detection is performed. Manual boxes remove only the pixels they cover. Original annotations are omitted and can change appearances. There is no guarantee of complete sanitisation. Use the application only on trusted files. A managed endpoint and appropriate handling of browser caches, memory and downloaded files are the user's responsibility.
+
+## Source and licence
+
+This application is distributed under the GNU Affero General Public License, version 3 or later, without warranty. See LICENSE. MuPDF and MuPDF.js are copyright Artifex Software, Inc. The package lock specifies the exact upstream npm distribution including its integrity value. Build-time integration in build.mjs preserves non-BMP text code points, retains shade callback references and uses an embedded WebAssembly binary in a classic worker. The WebAssembly binary is the unmodified file provided by the upstream mupdf package. The PDF engine is under AGPL v3 or later with alternative commercial licensing from Artifex.
+
+- [Upstream JavaScript package and distribution](https://www.npmjs.com/package/mupdf/v/1.28.6)
+- [Corresponding MuPDF C sources and WebAssembly build scripts](https://github.com/ArtifexSoftware/mupdf/tree/1.28.6)
+- [MuPDF release archives](https://mupdf.com/releases)
+- [Artifex licensing](https://artifex.com/licensing/)
+
+The project source, build scripts, generated assets, test code and dependency notices accompany the HTML. Keep them together for redistribution and meet the applicable source obligations.

@@ -1,0 +1,51 @@
+# redact
+
+Redact PDFs offline in your browser. Mark repeated names and numbers with reusable rules, draw over signatures or images, then inspect the rebuilt pages and search text before saving.
+
+The app runs from one HTML file. It has no backend, analytics, cloud API or account requirement. Your document stays in the browser. No AI service is required.
+
+## Try it
+
+1. Download the versioned ZIP from [GitHub Releases](https://github.com/aaronkor/redact/releases) when available, or build it below.
+2. Extract the ZIP into a local folder and open **redact.html** in current Edge or Chrome.
+3. Choose **Try a sample**. Import [sample-rules.json](sample-rules.json) via **JSON** to see ten marks across two fictional pages.
+4. Choose **Build review copy**. Check both the page image and the extracted text. Search for “Casey Reed” and “inspection notes”. Only the latter should remain.
+
+Read the [Windows quick start](START%20HERE.txt) before opening sensitive files.
+
+## What it preserves
+
+The app writes redactions into losslessly compressed page images and builds a new searchable text layer from eligible unmarked words. It checks the marked pixels in the output and searches the reconstructed text for outstanding rule matches. This preserves the visible layout of ordinary documents. Text selection, search coverage and print sharpness can change. Original links, bookmarks, annotations, attachments, tags and signatures do not carry over.
+
+**Review every page before sharing.** This project is a prototype without independent security certification. Rules can miss text, particularly in scans, images, hidden layers and complex layouts. There is no OCR. Mark images manually, inspect the text layer and omit it on doubtful pages. Use an approved process for regulated disclosures. See [security and privacy](SECURITY.md) and [how the engine works](docs/architecture.md).
+
+## Reusable rules
+
+Use the checkboxes or enter terms locally. You can also give the [generic prompt](src/prompt.txt) and [JSON schema](rules.schema.json) to Gemini or another agent to generate a profile. Keep real documents, identifying details and private rules out of cloud chats.
+
+```json
+{
+  "version": 1,
+  "patterns": ["email", "phone"],
+  "terms": ["Casey Reed"],
+  "areas": [{"page": "all", "box": [0, 0.92, 1, 1]}]
+}
+```
+
+This example marks common email addresses and phone numbers, a fictional name and the bottom 8% of each page. Coordinates use fractions of the displayed page measured from its top left. Loading JSON replaces current rules and boxes. Saved rules are plaintext.
+
+## Build from source
+
+Use Node.js 22 or newer and npm. Downloading dependencies requires registry access or a local cache. The built app runs offline.
+
+```sh
+npm ci --ignore-scripts
+npm test
+npm run build
+```
+
+Open `dist/redact.html` locally. To prepare a versioned ZIP and SHA-256 checksum, install Python 3.10+ and run `npm run package`. See [contributing](CONTRIBUTING.md) for the offline browser tests and [release instructions](docs/releases.md) for preparing a GitHub draft.
+
+## Licence
+
+[GNU Affero General Public License v3.0 or later](LICENSE). The application uses MuPDF.js by Artifex Software, Inc. See [dependency and source information](docs/architecture.md#source-and-licence). The npm package is marked private to avoid accidental registry publication. This setting has no bearing on the licence or GitHub visibility.
