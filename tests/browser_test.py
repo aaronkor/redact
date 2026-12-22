@@ -154,6 +154,15 @@ def run():
         export(p,'rotated')
         assert p.locator("#sheet").bounding_box()["width"]>p.locator("#sheet").bounding_box()["height"]
         close_file(p)
+        open_doc(p,"covered")
+        p.select_option("#pageMode","custom");p.fill("#pageRange","1-2")
+        export(p,"covered",unmarked=True)
+        assert "Hidden or overlapping text" in p.inner_text("#warning")
+        assert "pages 1, 2" in p.inner_text("#noText")
+        assert "WITHHELD LABEL" in p.inner_text("#layer") and "COVERED" not in p.inner_text("#layer")
+        snap(p,"covered")
+        close_file(p)
+        assert not p.inner_text("#warning")
         (tmp/'corrupt.pdf').write_bytes(b"PRIVATE_VALUE_INVALID")
         for name,reason in [('form','forms'),('locked','Encrypted'),('redact','unapplied'),('corrupt','processing stopped')]:
             p.set_input_files('#file',tmp/(name+'.pdf'));p.wait_for_selector('#errorDialog[open]')

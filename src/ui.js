@@ -14,7 +14,7 @@ for(const e of document.querySelectorAll("i[data-i]")){
   e.outerHTML='<svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[e.dataset.i]+'"/></svg>';
 }
 let checked=new Set();
-let selection=[],output=[];
+let selection=[],output=[],hidden=[];
 const range=()=>$("pageMode").value==="custom"?$("pageRange").value:null;
 // Navigation uses copy positions in review. Marks and OCR always use original indices.
 const originalIndex=()=>final?output[index]:index;
@@ -37,7 +37,7 @@ function closeFile(){
   if(engine)engine.terminate();
   engine=null;callbacks.clear(); clearTimeout(debounce);viewID++;planID++;
   pages=[];areas=[];omitted.clear();index=0;zoom=0;final=false;preview=false;fileBytes=null;current=null;ready=false;drag=null;matches=[];
-  selection=[];output=[];checked.clear();$("pageMode").value="all";$("pageRange").value="";
+  selection=[];output=[];hidden=[];checked.clear();$("pageMode").value="all";$("pageRange").value="";
   for(const id of ["rangeStatus","included","totals","confirmNote","found","resultInfo","checkSummary"])write(id,"");
   $("paper").removeAttribute("src");$("boxes").replaceChildren();
   if(pageURL)URL.revokeObjectURL(pageURL);
@@ -237,7 +237,8 @@ function drawBoxes(){
   $("skip").checked=omitted.has(source);
   show("readOcr",!final && pages[source].words!==undefined);
   if(final)reviewState();
-  note("warning",final?(!($("layer").dataset.has==="yes")?"No searchable text on this page.":""):
+  note("warning",final?[!($("layer").dataset.has==="yes")?"No searchable text on this page.":"",
+    hidden.includes(index+1)?"Hidden or overlapping text left out. Compare this page with the original.":""].filter(Boolean).join(" "):
     (warnings.length?warnings.join(" · ")+". Inspect this page manually.":""));
   show("boxes",!final);
 }
@@ -429,13 +430,14 @@ listen("build",async()=>{
   $("confirm").close();
   progress("Starting review copy");
   try{
-    const {bytes,noText,selected}=await call("build",{dpi:Number($("dpi").value),omit:[...omitted],
+    const {bytes,noText,hidden:covered,selected}=await call("build",{dpi:Number($("dpi").value),omit:[...omitted],
       range:range(),allowUnmarked:$("allowUnmarked").checked});
-    fileBytes=bytes;output=selected;index=0;
+    fileBytes=bytes;output=selected;hidden=covered;index=0;
     write("resultInfo",fmt(output.length)+" · "+(bytes.length/1048576).toFixed(2)+" MB · "+(output.length-noText.length)+" with search text");
     write("checkSummary",markCount()?"Black pixels checked. No selected text rules matched the rebuilt text. Review images and text for missed details.":
       "No redactions applied. Check that everything on these pages can be shared.");
-    note("noText",noText.length?"No search text on pages "+noText.join(", ")+". Review those images closely.":"");
+    note("noText",[noText.length?"No search text on pages "+noText.join(", ")+". Review those images closely.":"",
+      hidden.length?"Hidden or overlapping text was left out of the search text on pages "+hidden.join(", ")+".":""].filter(Boolean).join(" "));
     setStage(true);
     $("busy").close();
     gotoPage(0);
