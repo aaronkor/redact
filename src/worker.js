@@ -2,7 +2,7 @@
 import * as m from "mupdf";
 import {createRecognizer} from "./ocr.js";
 import fontData from "./font.js";
-import {checkRules,findMatches,pageIndices} from "./rules.js";
+import {checkRules,compact,findMatches,pageIndices} from "./rules.js";
 
 let source, pages=[], result, planned, current, outputText=[];
 const RGB=m.ColorSpace.DeviceRGB, ID=m.Matrix.identity;
@@ -116,7 +116,7 @@ function plan(rules){
   let total=0;
   const termPages=[];
   const sets=pages.map(({w,h,str,chars},idx)=>{
-    const hits=new Set();
+    const hits=new Set(), wrapped=pages[idx].wrapped=new Set();
     const boxes=new Map();
     function add(box,id=-1){
       guard(valid(box),"A mark has invalid bounds on page "+(idx+1)+". Adjust the rule or mark it manually.");
@@ -126,7 +126,7 @@ function plan(rules){
     }
     findMatches(str,rules,(start,end,kind)=>{
       if(typeof kind==="number"){terms[kind]++;hits.add(kind);}
-      else counts[kind]++;
+      else{counts[kind]++;wrapped.add(compact(str.slice(start,end)));}
       let part=null, last, gap=1.5;
       const emit=()=>{if(part)add(pad(part,gap,w,h));};
       for(let i=start;i<end;i++){
@@ -435,7 +435,17 @@ async function build({dpi,omit,range=null,allowUnmarked=false}){
       const t=page.toStructuredText("ignore-actualtext");
       const str=t.asText();
       clean([t,stream,page]);
-      findMatches(str,current,()=>{throw new Stop("A rule still matches the search layer on original page "+(original+1)+". Inspect that page. Widen the marks or omit its search layer, then try again.");});
+      // The rebuilt text has blank lines between lines. Close them to find wrapped values.
+      const joined=str.replace(/\n{2,}/gu,"\n");
+      findMatches(joined,current,(start,end,kind)=>{
+        // Removed lines bring other lines together. Two numbers that only meet here
+        // are not one number, unless the original page has the same match.
+        const text=joined.slice(start,end);
+        if(typeof kind==="string"&&text.includes("\n")){
+          const found=compact(text);
+          if(![...pages[original].wrapped].some(v=>v.includes(found)||found.includes(v)))return;
+        }
+        throw new Stop("A rule still matches the search layer on original page "+(original+1)+". Inspect that page. Widen the marks or omit its search layer, then try again.");});
       guard(!hasText||str.trim(),"The text check failed on original page "+(original+1)+".");
       if(!str.trim())noText.push(i+1);
       outputText.push(str.trim());
