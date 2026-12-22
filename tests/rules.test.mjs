@@ -48,6 +48,58 @@ test("each built-in detector recognises its example", () => {
   })) assert.deepEqual(matches(example, {patterns:[id]}), [[id,example]]);
 });
 
+const found=(input,rule)=>matches(input,typeof rule==="string"&&["email","phone","long_number"].includes(rule)?
+  {patterns:[rule]}:{terms:[rule]}).map(m=>m[1]);
+
+test("patterns continue across one line break",()=>{
+  for(const [rule,before,value,after] of [
+    ["phone","Call ","(202) 555-\n0146"," today"],["phone","","(202)\n555-0146",""],["phone","","202 555\n0146",""],
+    ["phone","Call ","202555\n0146"," now"],["phone","","+44 20 7946\n0958",""],["phone","","(202) 555- \n 0146",""],
+    ["email","Mail ","casey.reed@exam\nple.org"," now"],["email","","casey\n@example.org",""],
+    ["email","","casey@example.\norg",""],["email","","casey@example\n.org",""],["email","","casey@exam-\nple.org",""],
+    ["email","","casey_\nreed@example.org",""],["email","","casey@mail.example.\norg.uk",""],
+    ["long_number","","8439 4136\n2001",""],["long_number","Account ","8439413\n62001"," closed"],
+    ["long_number","","8439-\n4136-2001",""],["long_number","","8439\n4136 2001",""]
+  ])assert.deepEqual(found(before+value+after,rule),[value]);
+});
+
+test("separate values on neighbouring lines are not joined",()=>{
+  for(const [rule,input,...expected] of [
+    ["phone","2019\n2020\n2021"],["long_number","2019\n2020\n2021"],["long_number","120000\n135000\n99"],
+    ["phone","in 2019.\n2020 was good"],["long_number","Total 1200\n1350"],["phone","Fees 12,500.00\n13,400.00"],
+    ["phone","Rent 1250.00\n1300.00"],["phone","202 555\n\n0146"],
+    ["phone","(202) 555-0146\n(202) 555-0199","(202) 555-0146","(202) 555-0199"],
+    ["phone","Tel (202) 555-0146\n1200 Main Street","(202) 555-0146"],
+    ["phone","Room 12345\n(202) 555-0146","(202) 555-0146"],
+    ["email","Mail casey@example.org.\nThank you","casey@example.org"],
+    ["email","Contact\ncasey@example.org","casey@example.org"]
+  ])assert.deepEqual(found(input,rule),expected,input);
+});
+
+test("typographic hyphens, apostrophes and accents match plain ones",()=>{
+  for(const c of "\u2010\u2011\u2012\u2013\u2014\u2212")
+    for(const [rule,value] of [["phone","202"+c+"555"+c+"0146"],["long_number","8439"+c+"4136"],["A-17","A"+c+"17"]])
+      assert.deepEqual(found("x "+value,rule),[value]);
+  assert.deepEqual(found("pat.o\u2019brien@example.org","email"),["pat.o\u2019brien@example.org"]);
+  for(const [text,term] of [["O\u2019Brien","O'Brien"],["O'Brien","O\u2019Brien"],["Jose\u0301 Ruiz","Jos\u00e9 Ruiz"],
+    ["Jos\u00e9 Ruiz","Jose\u0301 Ruiz"],["Jose Ruiz","Jos\u00e9 Ruiz"],["Jos\u00e9 Ruiz","Jose Ruiz"]])
+    assert.deepEqual(found("\u{1f600} "+text+" left",term),[text]);
+  assert.deepEqual(found("\uac01","\uac00"),[],"a Korean syllable is not matched by part of it");
+});
+
+test("a term matches when a line break hyphenates it",()=>{
+  for(const [text,term] of [["Casey Ree-\nd","Casey Reed"],["Casey Ree\u2010 \nd","Casey Reed"],["Casey Ree\u00ad\nd","Casey Reed"],
+    ["Mary-\nJane","Mary-Jane"],["Mary-\nJane","MaryJane"]])assert.deepEqual(found(text+" is",term),[text]);
+  assert.deepEqual(found("re-sign","resign"),[]);
+});
+
+test("matching stays fast on long and repetitive text",()=>{
+  const start=performance.now();
+  for(const text of ["a".repeat(99000)+"\n","1 ".repeat(49000)+"\n","a.".repeat(49000)+"@","1\n".repeat(49000),"a@a.".repeat(24000)])
+    matches(text,{patterns:["email","phone","long_number"],terms:["Casey Reed"]});
+  assert.ok(performance.now()-start<10000);
+});
+
 test("malformed and unsupported profiles fail before matching", () => {
   for (const patch of [
     {version:2},{script:"ignored"},{patterns:["email","email"]},{patterns:["custom"]},
