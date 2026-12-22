@@ -2,7 +2,7 @@
 import * as m from "mupdf";
 import {createRecognizer} from "./ocr.js";
 import fontData from "./font.js";
-import {checkRules,findMatches} from "./rules.js";
+import {checkRules,findMatches,pageIndices} from "./rules.js";
 
 let source, pages=[], result, planned, current, outputText=[];
 const RGB=m.ColorSpace.DeviceRGB, ID=m.Matrix.identity;
@@ -113,7 +113,9 @@ function plan(rules){
   const counts={email:0,phone:0,long_number:0};
   const terms=rules.terms.map(()=>0);
   let total=0;
+  const termPages=[];
   const sets=pages.map(({w,h,str,chars},idx)=>{
+    const hits=new Set();
     const boxes=new Map();
     function add(box,id=-1){
       guard(valid(box),"A mark has invalid bounds on page "+(idx+1)+". Adjust the rule or mark it manually.");
@@ -122,7 +124,7 @@ function plan(rules){
       guard(boxes.size<5000,"Too many marks on one page. Narrow your rules.");
     }
     findMatches(str,rules,(start,end,kind)=>{
-      if(typeof kind==="number")terms[kind]++;
+      if(typeof kind==="number"){terms[kind]++;hits.add(kind);}
       else counts[kind]++;
       let part=null, last, gap=1.5;
       const emit=()=>{if(part)add(pad(part,gap,w,h));};
@@ -137,15 +139,16 @@ function plan(rules){
       if(page==="all"||page===idx+1)add(box.map((v,j)=>v*(j%2?h:w)),id);
     });
     total+=boxes.size;guard(total<=50000,"Narrow your rules to fewer than 50,000 marks.");
+    termPages.push([...hits]);
     return Array.from(boxes.values());
   });
   current=rules;planned=sets;
-  return {sets,terms,counts,total};
+  return {sets,terms,counts,total,termPages};
 }
 function render({index,scale,final}){
-  const {w,h}=pages[index];
-  scale=Math.min(scale,Math.sqrt(10000000/w/h));
   const page=(final?result:source).loadPage(index);
+  const [,,w,h]=page.getBounds();
+  scale=Math.min(scale,Math.sqrt(10000000/w/h));
   const pix=page.toPixmap(m.Matrix.scale(scale,scale),RGB,false,false);
   const png=pix.asPNG().slice();
   clean([pix,page]);
@@ -298,17 +301,21 @@ async function buildPage(doc,ref,alpha,i,scale,skip) {
     return {rects,W,H,hasText:!!text};
   } finally {clean([base,pix,list,page]);}
 }
-async function build({dpi,omit}){
-  guard(current && planned.some(a=>a.length),"Add a mark before preparing a copy.");
-  guard([144,216].includes(dpi),"Invalid resolution.");
+async function build({dpi,omit,range=null,allowUnmarked=false}){
   clearOutput();
+  let selected;
+  try{selected=pageIndices(range,pages.length);}
+  catch(err){throw new Stop(err.message);}
+  guard(current && (selected.some(i=>planned[i].length)||(range!==null&&allowUnmarked===true)),
+    "Add a mark or confirm that the selected pages need no redactions.");
+  guard([144,216].includes(dpi),"Invalid resolution.");
   const doc=new m.PDFDocument(),font=doc.createObject(),alpha=new Map(),checks=[];
   let bytes;
   try{
-    for(let i=0;i<pages.length;i++){
-      status("Rebuilding pages",i+1,pages.length);
+    for(const [position,i] of selected.entries()){
+      status("Rebuilding original page "+(i+1),position+1,selected.length);
       checks.push(await buildPage(doc,font,alpha,i,dpi/72,omit.includes(i)));
-      if(i%8===7)m.emptyStore();
+      if(position%8===7)m.emptyStore();
     }
     if(alpha.size)installFont(doc,font,alpha);
     const out=doc.saveToBuffer("compress,garbage=3");
@@ -317,10 +324,10 @@ async function build({dpi,omit}){
   }finally{clean([font,doc]);m.emptyStore();}
   const check=new m.PDFDocument(bytes);
   try{
-    guard(check.countPages()===pages.length,"The output page count changed.");
+    guard(check.countPages()===selected.length,"The output page count changed.");
     const noText=[];
-    for(let i=0;i<pages.length;i++){
-      status("Checking pixels and text",i+1,pages.length);
+    for(const [i,original] of selected.entries()){
+      status("Checking pixels and text",i+1,selected.length);
       const page=check.loadPage(i);
       const {rects,W,H,hasText}=checks[i];
       const stream=page.getObject().get("Resources","XObject","P").readStream();
@@ -329,13 +336,13 @@ async function build({dpi,omit}){
       const t=page.toStructuredText("ignore-actualtext");
       const str=t.asText();
       clean([t,stream,page]);
-      findMatches(str,current,()=>{throw new Stop("A rule still matches the search layer on page "+(i+1)+". Inspect that page. Widen the marks or omit its search layer, then try again.");});
-      guard(!hasText||str.trim(),"The text check failed on page "+(i+1)+".");
+      findMatches(str,current,()=>{throw new Stop("A rule still matches the search layer on original page "+(original+1)+". Inspect that page. Widen the marks or omit its search layer, then try again.");});
+      guard(!hasText||str.trim(),"The text check failed on original page "+(original+1)+".");
       if(!str.trim())noText.push(i+1);
       outputText.push(str.trim());
     }
     result=check;
-    return {bytes,noText};
+    return {bytes,noText,selected};
   }catch(err){check.destroy();throw err;}
 }
 

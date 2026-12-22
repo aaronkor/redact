@@ -8,6 +8,10 @@
 - For output the app creates a new PDF. It blackens the RGB pixels in the approved rectangles before lossless compression. It never grafts the original pages, fonts, images, metadata or PDF objects into the new document. A text-only display list identifies painted glyphs. A separate rendering without text provides a pixel comparison to filter out covered text. Whole words with boxes touching marks are omitted. Text uses a generated metric font, text rendering mode 3 and a Unicode map populated from eligible words.
 - The app reopens the saved bytes, verifies page count and the black areas in the decoded image streams, and reapplies the text and pattern rules to the extracted search layer. The displayed final review uses these bytes. No report containing the original values is created.
 
+## Page selection
+
+Both the UI and worker parse the custom page list with the same validator. Only the explicit all-pages mode uses a null range. The worker builds the unique, sorted source indices directly into a fresh document. Excluded pages contribute no image streams, text or font mappings. Rule areas, OCR and search omissions use source indices. The worker returns the mapping to the UI so review uses sequential output positions and can return to the correct original page. Extracts with zero marks require custom selection and a separate confirmation. Opening and rule matching still process the full source locally.
+
 ## Offline English OCR
 
 The build embeds Tesseract.js-core 6.1.2 and compressed English trained data. The dedicated PDF worker initialises OCR on request. It renders each selected page as grayscale, up to 252 dpi and eight million pixels. Tesseract returns word boxes, confidence estimates and reading order. The app converts the coordinates to PDF points and maps each character to its full word box. Words scoring below 75 contribute to a warning. Higher scores do not guarantee accuracy.

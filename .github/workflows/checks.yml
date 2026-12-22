@@ -142,7 +142,9 @@ jobs:
 
           The same archive passed offline Chromium tests on Windows, macOS and Linux, including a searchable 100-page PDF and a separate 100-page scan. The ZIP includes source, a quick start, a generic AI prompt and JSON rules. The adjacent SHA-256 file lets you check the download.
 
-          **For scanned PDFs**, choose **Run English OCR** after opening the file. The English model runs locally. The app reads marked pages again after blacking out the pixels to create their new search text.
+          **To save selected pages**, choose **Pages to include → Custom** and enter original page numbers such as `2, 5-7, 11-12`. The copy includes each page once in document order. Check the included pages before building. You can also confirm an extract without redactions.
+
+          **For scanned PDFs**, choose **Run English OCR** after opening the file. You can recognise just the selected pages. The English model runs locally. The app reads marked pages again after blacking out the pixels to create their new search text.
 
           **Review every page and the searchable text before sharing.** This tool rebuilds page images and a search layer. OCR may miss text. Mark anything missed manually. The app has no independent security certification. Interactive features, original annotations and digital signatures are not preserved.
           NOTES

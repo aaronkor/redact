@@ -101,6 +101,33 @@ test("repeating and page-specific marks scale correctly and all layers can be om
   assert.deepEqual(await call("search","Mossfield"),[]);
 });
 
+test("an unmarked extract needs an explicit selection and confirmation",async()=>{
+  await call("plan",emptyRules());
+  const options={dpi:144,omit:[],allowUnmarked:true};
+  await assert.rejects(call("build",options),/Add a mark/);
+  for(const range of ["","2-1","0","2,3"])await assert.rejects(call("build",{...options,range}));
+  const {bytes,selected}=await call("build",{...options,range:"2"});
+  assert.deepEqual(selected,[1]);
+  const extract=new PDFDocument(bytes);
+  assert.equal(extract.countPages(),1);
+  extract.destroy();
+  assert.deepEqual(await call("search","project handover"),[1]);
+  assert.deepEqual(await call("search","site visit record"),[]);
+  await call("plan",{...emptyRules(),areas:[{page:1,box:[0,0,1,1]}]});
+  await assert.rejects(call("build",{...options,range:"2",allowUnmarked:false}),/Add a mark/);
+});
+
+test("selected page keeps its original boxes and search omission",async()=>{
+  const options={dpi:144,omit:[0],range:"2,2-2"};
+  await call("plan",{...emptyRules(),areas:[{page:2,box:[0,0,1,0.5]}]});
+  const {noText}=await call("build",options);
+  assert.deepEqual(noText,[]);
+  assert.deepEqual(await call("search","Morgan"),[]);
+  assert.deepEqual(await call("search","Next steps"),[1]);
+  assert.deepEqual((await call("build",{...options,omit:[1]})).noText,[1]);
+  assert.deepEqual(await call("search","Next steps"),[]);
+});
+
 test("offline English OCR uses visible pixels and rebuilds marked search text",async()=>{
   const {gunzipSync}=await import("node:zlib");
   self.ocrAssets=async()=>[

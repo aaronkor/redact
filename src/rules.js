@@ -1,5 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export const kinds = ["email","phone","long_number"];
+// Null means all pages. An empty custom range must never default to all.
+// Return zero-based source indices in document order, once per page.
+export function pageIndices(range,count){
+  const all=Array.from({length:count},(_,i)=>i);
+  if(range===null)return all;
+  if(typeof range!=="string"||!range.trim())throw new Error("Enter at least one page number.");
+  if(range.length>5000)throw new Error("Shorten the page list to 5,000 characters.");
+  const selected=new Set();
+  for(const part of range.split(",")){
+    const match=/^(\d+)(?:\s*[-–—]\s*(\d+))?$/.exec(part.trim());
+    if(!match)throw new Error("Use numbers or ranges separated by commas, such as 1, 3-5, 9.");
+    const start=Number(match[1]),end=Number(match[2]??match[1]);
+    if(start<1||start>count||end<1||end>count)throw new Error("Choose pages from 1 to "+count+".");
+    if(start>end)throw new Error("Start each range with the lower page number.");
+    for(let i=start-1;i<end;i++)selected.add(i);
+  }
+  return all.filter(i=>selected.has(i));
+}
 export function emptyRules(){ return {version:1,patterns:[],terms:[],areas:[]}; }
 export function checkRules(r, pages=Infinity) {
   function check(ok, msg){ if(!ok) throw new Error(msg); }

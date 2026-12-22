@@ -27,11 +27,17 @@ def check(file,n,bad):
             t=re.sub(r'\s+','',text.casefold())
             for secret in bad:
                 assert secret.casefold() not in t,(file,i+1,secret)
-            if file=='hundred':
-                for phrase in ['inspectionnotes','includesafull','record%03d'%(i+1),'irrigationsystem']:
+            if file=='single':
+                assert 'record077' in t and 'caseyreed' in t
+            if file=='rotated':
+                assert 'ordinarytext' in t and page.mediabox.width>page.mediabox.height
+            if file in ('hundred','selection'):
+                original=i+1 if file=='hundred' else [2,4,5,8,9,100][i]
+                assert re.findall(r'record(\d{3})',t)==['%03d'%original]
+                for phrase in ['inspectionnotes','includesafull','irrigationsystem']:
                     assert phrase in t, (file,i+1,phrase,t)
-                if i%2: assert 'morganlane' in t
-            if file=="scans":
+                if original%2==0: assert 'morganlane' in t
+            if file in ("scans","scan-selection"):
                 assert "gardeninspectionreport" in t and "publicnotesremainsearchable" in t,(i,t)
             if file=='edge':
                 if i==0:assert 'visibleheading' in t
@@ -47,17 +53,17 @@ def check(file,n,bad):
         def black(box):
             crop=image.crop(tuple(round(x*scale) for x in box))
             assert not crop.getbbox(),(file,i,box)
-        if file=='hundred':
+        if file in ('hundred','selection'):
             for r in [(199,245,327,252),(199,271,295,278),(199,298,284,304),(48,457,113,464)]:
                 black(r)
-            if i%2==0: black((199,219,263,226))
+            if original%2: black((199,219,263,226))
             else: black((135,631,260,637))
         if file=='edge' and i==2:black((1,1,470,157))
-        if file=='edge' and i==1:black((766.71,183.88,781.83,289.20))
+        if (file=='edge' and i==1) or file=='rotated':black((766.71,183.88,781.83,289.20))
         if file=="omit":
             black((1,706,611,791))
             assert image.crop((0,0,image.width,500)).getextrema()[0][1]>200
-        if file=="scans":
+        if file in ("scans","scan-selection"):
             # Name location in the input fixture, including the descender.
             black((142,79,232,95))
             assert image.crop((80,60,850,155)).convert("L").getextrema()[0]<40
@@ -68,3 +74,22 @@ check('edge',3,['Alex','Smith','CONFIDENTIAL','INVISIBLEWHITE','COVERED','IMAGE_
 check('demo',2,['casey','reed','example.','+1(202)','555-0146','843941362001'])
 check("omit",2,["Trainingdocument","norealcontactdetails"])
 check("scans",100,["casey","reed"])
+check("single",1,["morganlane","record076","record078"])
+check("selection",6,["casey","reed","example.","555-0146","843941362001"])
+check("scan-selection",2,["casey","reed"])
+check("rotated",1,["visibleheading","example.","confidential"])
+
+def compare_selection(subset,full,numbers):
+    """Compare every decoded pixel with the same redacted page in a full build."""
+    def pixels(page):
+        return page['/Resources']['/XObject']['/P'].get_data()
+    selected=PdfReader(folder/(subset+'-out.pdf'),strict=True)
+    reference=PdfReader(folder/(full+'-out.pdf'),strict=True)
+    assert len(selected.pages)==len(numbers)
+    for page,n in zip(selected.pages,numbers):
+        assert pixels(page)==pixels(reference.pages[n-1]),(subset,n)
+    print(subset,'matches original pages',numbers)
+
+compare_selection('selection','hundred',[2,4,5,8,9,100])
+compare_selection('scan-selection','scans',[2,5])
+compare_selection('rotated','edge',[2])

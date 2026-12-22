@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {emptyRules,checkRules,kinds} from "./rules.js";
+import {emptyRules,checkRules,kinds,pageIndices} from "./rules.js";
 const $=id=>document.getElementById(id);
 const icons={
  lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',
@@ -14,6 +14,11 @@ for(const e of document.querySelectorAll("i[data-i]")){
   e.outerHTML='<svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[e.dataset.i]+'"/></svg>';
 }
 let checked=new Set();
+let selection=[],output=[];
+const range=()=>$("pageMode").value==="custom"?$("pageRange").value:null;
+// Navigation uses copy positions in review. Marks and OCR always use original indices.
+const originalIndex=()=>final?output[index]:index;
+const pageCount=()=>final?output.length:pages.length;
 let engine, seq=0, callbacks=new Map(), pages=[], index=0, zoom=0, current=null, areas=[], omitted=new Set(), fileBytes, matches=[];
 let final=false, preview=false, viewID=0, planID=0, debounce, drag, ready=false, pageURL, width=0;
 const show=(id,yes=true)=>$(id).hidden=!yes;
@@ -32,6 +37,8 @@ function closeFile(){
   if(engine)engine.terminate();
   engine=null;callbacks.clear(); clearTimeout(debounce);viewID++;planID++;
   pages=[];areas=[];omitted.clear();index=0;zoom=0;final=false;preview=false;fileBytes=null;current=null;ready=false;drag=null;matches=[];
+  selection=[];output=[];checked.clear();$("pageMode").value="all";$("pageRange").value="";
+  for(const id of ["rangeStatus","included","totals","confirmNote","found","resultInfo","checkSummary"])write(id,"");
   $("paper").removeAttribute("src");$("boxes").replaceChildren();
   if(pageURL)URL.revokeObjectURL(pageURL);
   for(const id of ["file","terms","test","source","jsonFile"])$(id).value="";
@@ -77,17 +84,37 @@ async function openFile(file){
     $("busy").close();
     write("filename",file?file.name:"Practice document.pdf");
     show("home",false);show("editor");show("close");setStage(false);
-    write("pageCount","/ "+pages.length);
-    updateOCR();
+    updateSelection();
     const rules=emptyRules();
     if(!file){rules.patterns=["email"];rules.terms=["Casey Reed"];}
     setRules(rules);await drawPage(true);
   }catch(err){closeFile();fatal(err.message);}
 }
+function updatePrepare(){
+  $("prepare").disabled=!selection.length||!current||current.placeholder||(!current.total&&range()===null);
+}
+function updateSelection(){
+  show("customPages",range()!==null);
+  try{
+    selection=pageIndices(range(),pages.length);
+    write("rangeStatus",selection.length+" of "+fmt(pages.length)+" included");
+  }catch(err){
+    selection=[];write("rangeStatus",err.message);
+  }
+  $("rangeStatus").classList.toggle("alert",!selection.length);
+  $("pageRange").setAttribute("aria-invalid",String(!selection.length));
+  updatePrepare();updateOCR();drawBoxes();
+}
+$("pageMode").onchange=()=>{
+  updateSelection();
+  if(range()!==null)$("pageRange").focus();
+};
+$("pageRange").oninput=updateSelection;
 function scopes(){
   const all=pages.flatMap((p,i)=>p.words===undefined?[i]:[]);
   const scans=all.filter(i=>pages[i].chars<20||pages[i].warnings.includes("Invisible text or OCR"));
-  return {scans,all,one:all.includes(index)?[index]:[]};
+  const selected=range()===null?[]:selection.filter(i=>pages[i].words===undefined);
+  return {selected,scans,all,one:all.includes(index)?[index]:[]};
 }
 function updateOCR(){
   const {all,scans}=scopes(),done=pages.length-all.length;
@@ -103,9 +130,8 @@ function updateOCR(){
 listen("ocr",()=>{
   const options=$("ocrScope");
   options.replaceChildren();
-  const labels={scans:"Possible scans",one:"Current page",all:"All remaining pages"};
-  for(const key of ["scans","one","all"]){
-    const list=scopes()[key];
+  const labels={selected:"Selected pages still to recognise",scans:"Possible scans",one:"Current page",all:"All remaining pages"};
+  for(const [key,list] of Object.entries(scopes())){
     if(list.length) options.add(new Option(labels[key]+" ("+list.length+")",key));
   }
   pop("ocrDialog");
@@ -135,6 +161,7 @@ listen("readOcr",async()=>{
 $("textDialog").onclose=()=>write("ocrText","");
 function setStage(isFinal){
   final=isFinal;checked.clear();
+  write("pageCount","/ "+pageCount());
   for(const id of ["editPanel","prepare","mode"])show(id,!isFinal);
   for(const id of ["finalPanel","saveControls","outTag"])show(id,isFinal);
   $("approved").checked=false;$("save").disabled=true;
@@ -165,7 +192,7 @@ function refresh(wait=0){
       const rules=getRules(), data=await call("plan",rules);
       if(token!==planID)return;
       current=data;
-      write("summary",data.total?(data.total+(data.total===1?" mark on ":" marks on ")+marked().length+" of "+fmt(pages.length)):"Select a rule or draw on the page to begin.");
+      write("summary",data.total?(data.total+(data.total===1?" mark on ":" marks on ")+marked().length+" of "+fmt(pages.length)+" in the original."):"Add rules, draw on the page or choose Custom to extract pages.");
       for(const k of kinds)write("n"+k,$(k).checked?data.counts[k]:"");
       const miss=data.terms.flatMap((n,i)=>n?[]:[i+1]);
       const placeholder=rules.terms.some(t=>/REPLACE_/i.test(t));
@@ -174,7 +201,8 @@ function refresh(wait=0){
       write("narea","("+areas.length+")"); $("undo").disabled=!areas.length;
       $("marked").querySelector("span").textContent=marked().length;
       $("marked").disabled=!data.total;
-      $("prepare").disabled=!data.total||placeholder;
+      current.placeholder=placeholder;
+      updatePrepare();
       drawBoxes();
     }catch(err){if(token===planID){note("planError",err.message);write("summary","Check the rules below.");}}
   },wait);
@@ -191,8 +219,9 @@ function place(el,b,w=1,h=1){
 function drawBoxes(){
   const boxes=$("boxes");boxes.replaceChildren();drag=null;
   if(!pages.length)return;
-  const {w,h,warnings}=pages[index];
-  const list=current?.sets[index]||[];
+  const source=originalIndex();
+  const {w,h,warnings}=pages[source];
+  const list=current?.sets[source]||[];
   if(!final)for(const {box,id} of list){
     const el=document.createElement("div");place(el,box,w,h);
     if(id>=0){
@@ -202,9 +231,11 @@ function drawBoxes(){
     boxes.append(el);
   }
   const tip=final?"Review the image and the search text for this page.":preview?"Preview only. Switch to Marks to draw.":"Drag to mark an area.";
-  write("status","Page "+(index+1)+"  ·  "+list.length+(list.length===1?" mark":" marks")+"  ·  "+tip);
-  $("skip").checked=omitted.has(index);
-  show("readOcr",!final && pages[index].words!==undefined);
+  const label=range()===null?"":final?"  ·  Original page "+(source+1):
+    !selection.length?"  ·  Check page selection":selection.includes(source)?"  ·  Included":"  ·  Excluded";
+  write("status","Page "+(index+1)+label+"  ·  "+list.length+(list.length===1?" mark":" marks")+"  ·  "+tip);
+  $("skip").checked=omitted.has(source);
+  show("readOcr",!final && pages[source].words!==undefined);
   if(final)reviewState();
   note("warning",final?(!($("layer").dataset.has==="yes")?"No searchable text on this page.":""):
     (warnings.length?warnings.join(" · ")+". Inspect this page manually.":""));
@@ -213,11 +244,11 @@ function drawBoxes(){
 async function drawPage(reset=false){
   if(!pages.length)return;
   const token=++viewID;
-  const {w,h}=pages[index];
+  const {w,h}=pages[originalIndex()];
   const vp=$("viewport");
   const fit=Math.min(vp.clientWidth-38,880);
   width=Math.max(120,zoom?Math.round(w*zoom):fit);
-  $("page").value=index+1;$("prev").disabled=index===0;$("next").disabled=index===pages.length-1;
+  $("page").value=index+1;$("prev").disabled=index===0;$("next").disabled=index===pageCount()-1;
   write("fit",zoom?Math.round(100*zoom)+"%":"Fit width");
   $("plus").disabled=zoom>=3.5;$("minus").disabled=!!zoom&&zoom<=0.4;
   const sheet=$("sheet");
@@ -246,7 +277,7 @@ async function drawPage(reset=false){
 }
 function gotoPage(n){
   if(!pages.length)return;
-  index=Math.max(0,Math.min(pages.length-1,Number.isInteger(n)?n:index));
+  index=Math.max(0,Math.min(pageCount()-1,Number.isInteger(n)?n:index));
   drawPage(true);
 }
 function jump(list){
@@ -254,7 +285,7 @@ function jump(list){
   gotoPage(list.find(i=>i>index)??list[0]);
 }
 function changeZoom(factor){
-  zoom=factor?Math.max(.4,Math.min(3.5,factor*width/pages[index].w)):0;
+  zoom=factor?Math.max(.4,Math.min(3.5,factor*width/pages[originalIndex()].w)):0;
   drawPage();
 }
 function point(e){
@@ -294,14 +325,14 @@ function download(data,type,name){
 function reviewState(){
   $("reviewed").checked=checked.has(index);
   $("reviewed").disabled=!ready;
-  $("unreviewed").disabled=checked.size===pages.length;
-  write("reviewStatus",checked.size+" of "+pages.length+" checked");
+  $("unreviewed").disabled=checked.size===output.length;
+  write("reviewStatus",checked.size+" of "+output.length+" checked");
 }
 listen("reviewed",()=>{
   if($("reviewed").checked)checked.add(index);else checked.delete(index);
   reviewState();
 });
-listen("unreviewed",()=>jump(pages.flatMap((_,i)=>checked.has(i)?[]:[i])));
+listen("unreviewed",()=>jump(output.flatMap((_,i)=>checked.has(i)?[]:[i])));
 function readRules(){
   let obj;
   try{obj=JSON.parse($("source").value);}
@@ -374,24 +405,36 @@ document.onkeydown=e=>{
 };
 let resizeTimer;
 window.onresize=()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(!zoom&&pages.length&&!$("busy").open)drawPage();},160);};
+const markCount=()=>selection.reduce((sum,i)=>sum+current.sets[i].length,0);
 listen("prepare",()=>{
-  if(!current?.total)return;
-  write("totals",$("summary").textContent+". The copy will contain "+fmt(pages.length)+".");
+  if($("prepare").disabled)return;
+  const marks=markCount();
+  write("totals",fmt(selection.length)+" in the copy · "+marks+(marks===1?" redaction":" redactions"));
+  note("included",range()===null?"":"Original pages included in order — "+selection.map(i=>i+1).join(", "));
   const notes=[];
-  if(scopes().scans.length)notes.push("Some possible scans have not been recognised. Consider running English OCR.");
-  if(flags().length)notes.push("Visually inspect "+fmt(flags().length)+" with warnings.");
-  if(omitted.size)notes.push("Search text omitted by request on "+fmt(omitted.size)+".");
-  if(current.terms.includes(0))notes.push("Some terms had no matches.");
+  const warnings=selection.filter(i=>pages[i].warnings.length).length;
+  const skips=selection.filter(i=>omitted.has(i)).length;
+  const terms=new Set(selection.flatMap(i=>current.termPages[i]));
+  if(scopes().scans.some(i=>selection.includes(i)))notes.push("Some possible scans have not been recognised. Consider running English OCR.");
+  if(warnings)notes.push("Visually inspect "+fmt(warnings)+" with warnings.");
+  if(skips)notes.push("Search text omitted by request on "+fmt(skips)+".");
+  if(terms.size<current.terms.length)notes.push("Some terms had no matches on the included pages.");
   note("confirmNote",notes.join(" "));
+  show("unmarkedNotice",!marks);
+  $("allowUnmarked").checked=false;$("build").disabled=!marks;
   pop("confirm");
 });
+$("allowUnmarked").onchange=()=>{$("build").disabled=!$("allowUnmarked").checked;};
 listen("build",async()=>{
   $("confirm").close();
   progress("Starting review copy");
   try{
-    const {bytes,noText}=await call("build",{dpi:Number($("dpi").value),omit:[...omitted]});
-    fileBytes=bytes;
-    write("resultInfo",fmt(pages.length)+" · "+(bytes.length/1048576).toFixed(2)+" MB · "+(pages.length-noText.length)+" with search text");
+    const {bytes,noText,selected}=await call("build",{dpi:Number($("dpi").value),omit:[...omitted],
+      range:range(),allowUnmarked:$("allowUnmarked").checked});
+    fileBytes=bytes;output=selected;index=0;
+    write("resultInfo",fmt(output.length)+" · "+(bytes.length/1048576).toFixed(2)+" MB · "+(output.length-noText.length)+" with search text");
+    write("checkSummary",markCount()?"Black pixels checked. No selected text rules matched the rebuilt text. Review images and text for missed details.":
+      "No redactions applied. Check that everything on these pages can be shared.");
     note("noText",noText.length?"No search text on pages "+noText.join(", ")+". Review those images closely.":"");
     setStage(true);
     $("busy").close();
@@ -410,10 +453,10 @@ $("test").oninput=async()=>{
 };
 listen("match",()=>jump(matches));
 listen("back",()=>{
-  fileBytes=null;call("discard");setStage(false);write("layer","");drawPage();
+  index=originalIndex();output=[];fileBytes=null;call("discard");setStage(false);write("layer","");drawPage();
 });
 $("approved").onchange=()=>{$("save").disabled=!ready||!$("approved").checked;};
 listen("save",()=>{
-  if(final&&fileBytes&&ready&&$("approved").checked)download(fileBytes,"application/pdf","redacted-copy.pdf");
+  if(final&&fileBytes&&ready&&$("approved").checked)download(fileBytes,"application/pdf",markCount()?"redacted-copy.pdf":"selected-pages.pdf");
 });
 window.addEventListener("pagehide",closeFile);

@@ -13,6 +13,12 @@ The app runs from one HTML file. It has no backend, analytics, cloud API or acco
 
 Read the [Desktop quick start](START%20HERE.txt) before opening sensitive files.
 
+## Save selected pages
+
+Choose **Pages to include → Custom**. Enter original PDF page numbers, counting from 1. For example, `2, 5-7, 11-12` saves six pages. Ranges include both ends. Overlaps and repeated numbers appear once, in original document order. An empty, reversed or out-of-bounds selection blocks the build.
+
+The editor shows the whole original. For scans, **Run English OCR → Selected pages still to recognise** processes just the included pages that need OCR. Add redactions as usual or explicitly confirm a copy without marks. Choose **Build review copy** and check the original page numbers before building. In review, navigation and search use the new numbering. The status bar also shows the original page. Review the images and searchable text before saving. Even a copy without marks is rebuilt from page images. Page selection resets when the file closes and stays separate from rules JSON.
+
 ## Scanned documents
 
 Open your file, select **Run English OCR**, choose which pages to recognise and click **Run OCR**. The English model runs locally, one page at a time. Use **Check OCR text** to compare the recognition with the actual page. Enter terms or import rules, then draw boxes over any missed content. A match inside a recognised word marks the full word. The app recognises marked pages again after blackening the pixels, so their new search text comes from the redacted image.

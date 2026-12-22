@@ -50,10 +50,21 @@
 <main id="editor" hidden>
   <aside>
    <section class="scrollpanel" id="editPanel">
+    <div class="row">
+      <label for="pageMode" class="label">Pages to include</label>
+      <select id="pageMode"><option value="all">All pages</option><option value="custom">Custom</option></select>
+    </div>
+    <div id="customPages" hidden>
+      <input id="pageRange" type="text" aria-label="Original page numbers" aria-describedby="rangeHint rangeStatus" autocomplete="off" placeholder="e.g. 1, 3-5, 9, 12-15">
+      <div id="rangeHint" class="hint">Use original PDF page numbers. Each page appears once, in document order.</div>
+      <div id="rangeStatus" role="status"></div>
+    </div>
+    <div class="group">
     <div class="row"><h2>Redaction rules</h2><button id="json" class="outline small"><i data-i="code"></i>JSON</button></div>
     <p class="hint" id="summary"></p>
     <div class="row"><button class="outline small" id="ocr">English OCR</button><button class="link" id="readOcr" hidden>Check OCR text</button></div>
     <div class="hint" id="ocrInfo"></div>
+    </div>
     <div class="group">
       <label for="terms" class="label">Names and phrases</label>
       <textarea maxlength="155000" id="terms" placeholder="Type one phrase per line" rows="3" autocorrect="off" autocomplete="off" autocapitalize="off"></textarea>
@@ -84,7 +95,7 @@
     <div class="eyebrow"><span></span>FINAL REVIEW</div>
     <h2>Check your copy</h2>
     <p id="resultInfo"></p>
-    <p class="hint">Black pixels checked. No selected text rules matched the rebuilt text. These checks cannot spot missed details in images or unmarked text.</p>
+    <p id="checkSummary" class="hint"></p>
     <div class="alert" id="noText" hidden></div>
     <div class="group">
       <div class="row"><span class="label" id="reviewStatus"></span><button class="link" id="unreviewed">Next unchecked<i data-i="next"></i></button></div>
@@ -153,7 +164,7 @@
  <textarea maxlength="1000000" id="source" class="mono" rows="12" aria-label="Rules JSON" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
  <div id="jsonError" class="alert" hidden></div>
  <div class="row"><button class="link" id="load">Load JSON file</button><button class="link" id="export">Save JSON locally</button></div>
- <p class="hint">JSON includes terms and boxes. Page search settings stay in this session. Only share the generic prompt.</p>
+ <p class="hint">JSON includes terms and boxes. Page selection and search settings stay in this session. Only share the generic prompt.</p>
  <div class="actions"><button id="howTo" class="outline">AI prompt</button><button id="apply" class="primary">Use these rules</button></div>
 </dialog>
 <dialog id="promptDialog">
@@ -164,9 +175,11 @@
 </dialog>
 <dialog id="confirm">
  <h2>Build a review copy?</h2><p id="totals"></p>
- <p>A new file will contain the marked page images and a rebuilt layer of searchable words. Words touching marks can lose searchability. Forms, links, bookmarks, annotations and accessibility tags won’t carry over.</p>
+ <p id="included" class="hint" hidden></p>
+ <p>The new file will contain rebuilt page images and searchable words where possible. Words touching marks can lose searchability. Forms, links, bookmarks, annotations and accessibility tags won’t carry over.</p>
  <p>Check the result before saving. On marked OCR pages, the app reads the blacked-out image again to build searchable text. Check for recognition errors.</p>
  <p class="alert" id="confirmNote" hidden></p>
+ <label id="unmarkedNotice" class="tick alert" hidden><input type="checkbox" id="allowUnmarked">I want these pages without any redactions.</label>
  <label class="label" for="dpi">Page resolution</label>
  <select id="dpi"><option value="216">216 dpi · sharper text</option><option value="144">144 dpi · smaller file</option></select>
  <div class="actions"><button data-x class="outline">Keep editing</button><button id="build" class="primary">Build copy</button></div>
@@ -175,6 +188,8 @@
  <div class="row"><h2>Using redact</h2><button class="plain" data-x aria-label="Close"><i data-i="close"></i></button></div>
  <h3>Keep your work private</h3>
  <p>Use a non-synced local folder and an approved browser profile with extensions, enhanced spellcheck, translation, sync and cloud assistants off. Disconnect from the network for stronger isolation. The app uses no server or persistent app storage. Your browser or operating system can keep traces.</p>
+ <h3>Choose pages to include</h3>
+ <p>Keep all pages or choose Custom and enter original PDF page numbers such as 1, 3-5, 9. The copy includes each selected page once in original order. You can run English OCR on just the selected pages. The editor still shows the full original. Review and search cover only the new copy.</p>
  <h3>Decide what to remove</h3>
  <p>Check what the recipient is allowed to see. Review names, contact details, references, signatures, images, headers and footers. Rules are suggestions. Variants, broken text, images and scans can escape matching. For scanned pages, run English OCR first. Inspect uncertain or missing words and mark them manually. Use the arrows to visit every page.</p>
  <h3>Use rules again</h3>

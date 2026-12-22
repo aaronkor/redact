@@ -71,6 +71,16 @@ WORK THROUGH YOUR PDF
 
 1. Open PDF. With your own document, no rules are preselected.
 
+   To save part of a file, choose “Pages to include” > “Custom”. Enter page
+   numbers from the original PDF, counting from 1. For example, 2, 5-7, 11-12
+   saves six pages. Each page appears once, in original order. You can still
+   see and mark the whole original. Selection is local to this file and is
+   separate from rules JSON. Check the included page list before building.
+   If you need no marks, confirm this when prompted. The resulting file is
+   named selected-pages.pdf and its visible information remains readable.
+
+   To run OCR only on your selection, use “Selected pages still to recognise”.
+
    For a scan, select “Run English OCR”. Choose “Possible scans” or “All
    remaining pages” for the whole document, then “Run OCR”. The English
    model is included. The PDF never leaves the browser. OCR processes pages
@@ -101,7 +111,7 @@ WORK THROUGH YOUR PDF
    “Omit search text on this page”. That page will be image-only.
 
 4. Build the review copy. Start with 216 dpi. Try 144 dpi for smaller files.
-   The app rebuilds every page from pixels with the marked areas blackened.
+   The app rebuilds each included page with the marked areas blackened.
    It adds back eligible words outside the boxes as an invisible search layer.
    Marked OCR pages are recognised again from the blacked-out pixels. Review
    this new text too. It can differ from the first pass.
@@ -111,7 +121,9 @@ WORK THROUGH YOUR PDF
    coverage can change, especially for non-Latin text or complex typography.
    Large image-heavy documents may exceed available memory.
 
-5. Read the resulting image AND the search text of EVERY page. Use the page
+5. Review uses the new page numbers. For custom selections, the status bar
+   also shows the original page. Read the image AND search text of every
+   included page. Use the page
    checklist to track your progress. Check at high zoom for partial letters,
    missed graphics, clipped lines, over-redaction and omissions. Search for
    variants of confidential terms and verify that known public words are

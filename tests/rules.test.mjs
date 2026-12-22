@@ -2,7 +2,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkRules, emptyRules, findMatches } from "../src/rules.js";
+import { checkRules, emptyRules, findMatches, pageIndices } from "../src/rules.js";
+
+test("page selection handles single pages, ranges, overlap and original order",()=>{
+  assert.deepEqual(pageIndices(null,3),[0,1,2]);
+  assert.deepEqual(pageIndices("100",100),[99]);
+  assert.deepEqual(pageIndices("1-1",1),[0]);
+  assert.deepEqual(pageIndices("6, 03 - 5, 1, 4–6, 8—9, 1",10),[0,2,3,4,5,7,8]);
+  assert.equal(pageIndices("1-500",500).length,500);
+});
+
+test("an invalid selection never falls back to a complete or partial document",()=>{
+  for(const bad of [""," ",true,[],0,"0","-1","1,","1,,3","1, 4-2","1-","1-9","3-4-5",
+    "1-0","2.5","3e0","1 2","all","1, 9007199254740993","1".repeat(5001)]){
+    assert.throws(()=>pageIndices(bad,5));
+  }
+});
 
 function matches(input, changes) {
   const results = [];
