@@ -2,7 +2,7 @@
 
 Redact PDFs offline in your browser. Mark repeated names and numbers with reusable rules, draw over signatures or images, then inspect the rebuilt pages and search text before saving.
 
-The app runs from one HTML file. It has no backend, analytics, cloud API or account requirement. Your document stays in the browser. No AI service is required.
+The app runs from one HTML file, either downloaded or [hosted as a website](docs/hosting.md). It has no backend, analytics, cloud API or account requirement. Your document stays in the browser. No AI service is required.
 
 ## Try it
 

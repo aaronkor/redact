@@ -462,3 +462,11 @@ listen("save",()=>{
   if(final&&fileBytes&&ready&&$("approved").checked)download(fileBytes,"application/pdf",markCount()?"redacted-copy.pdf":"selected-pages.pdf");
 });
 window.addEventListener("pagehide",closeFile);
+// The same file serves as the website and the download. Only a website visitor
+// needs a way to test the offline claim and a copy to keep.
+if(location.protocol!=="file:"){
+  write("proof","Check it yourself: disconnect from the internet now, then open your file.");
+  show("offlineCopy");
+}
+const connection=()=>show("connection",!navigator.onLine);
+window.addEventListener("online",connection);window.addEventListener("offline",connection);connection();

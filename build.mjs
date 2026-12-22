@@ -22,6 +22,14 @@ const ocrInit=`self.ocrAssets=async()=>Promise.all(["${ocrWasm}","${english}"].m
   new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())));`;
 const worker='self.pending=[];self.onmessage=e=>self.pending.push(e);(async()=>{'+init+ocrInit+(await bundle('src/worker.js','esm')).replaceAll('import.meta.url','self.location.href')+'})().catch(err=>{postMessage({bootFailed:true});});';
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-const vars={VERSION:JSON.parse(text("package.json")).version,ENGINE:Buffer.from(worker,'utf8').toString('base64'),DEMO:read('src/sample.pdf').toString('base64'),CSS:text('src/style.css'),LICENSE:escape(text('node_modules/mupdf/LICENSE')),PROMPT:escape(text('src/prompt.txt')),APP:(await bundle('src/ui.js','iife')).replace(/<\/script/gi,'<\\/script')};
+const version=JSON.parse(text("package.json")).version;
+// Vercel provides the commit. Link a hosted page to the exact source it came from.
+const commit=process.env.VERCEL_GIT_COMMIT_SHA??"";
+if(commit&&!/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(commit))throw new Error("Unexpected commit id");
+const vars={VERSION:version,BUILD:version+(commit&&" ("+commit.slice(0,7)+")"),SOURCE:"https://github.com/aaronkor/redact/tree/"+(commit||"v"+version),ENGINE:Buffer.from(worker,'utf8').toString('base64'),DEMO:read('src/sample.pdf').toString('base64'),CSS:text('src/style.css'),LICENSE:escape(text('node_modules/mupdf/LICENSE')),PROMPT:escape(text('src/prompt.txt')),APP:(await bundle('src/ui.js','iife')).replace(/<\/script/gi,'<\\/script')};
 mkdirSync('dist',{recursive:true});
-write('dist/redact.html',text('src/index.html').replace(/%%([A-Z]+)%%/g,(_,k)=>vars[k]));
+const html=text('src/index.html').replace(/%%([A-Z]+)%%/g,(_,k)=>vars[k]);
+write('dist/redact.html',html);
+// Publish a folder with only the app, so no other build output reaches the site.
+mkdirSync('dist/web',{recursive:true});
+write('dist/web/index.html',html);

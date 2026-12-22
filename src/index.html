@@ -12,7 +12,7 @@
 <header>
   <div class="brand"><svg viewBox="0 0 36 36" width="35" height="35" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#143d32"/><path d="M7 10h21M7 17.7h14M7 25.4h19" stroke="#cef482" stroke-width="4.6"/><path d="M24 17.7h5" stroke="white" stroke-width="4.6"/></svg>redact</div>
   <span id="filename"></span>
-  <div class="right"><span class="secure"><i data-i="lock"></i>Offline</span><button id="help" class="plain"><i data-i="info"></i>Guide</button><button class="plain" id="close" hidden><i data-i="close"></i>Close file</button></div>
+  <div class="right"><span class="secure"><i data-i="lock"></i>Runs on this device</span><button id="help" class="plain"><i data-i="info"></i>Guide</button><button class="plain" id="close" hidden><i data-i="close"></i>Close file</button></div>
 </header>
 <input type="file" accept="application/pdf,.pdf" id="file" hidden>
 <input type="file" accept="application/json,.json" id="jsonFile" hidden>
@@ -40,12 +40,19 @@
       </svg>
     </div>
   </div>
+  <section id="privacy" aria-labelledby="privacyTitle">
+    <i data-i="lock"></i>
+    <div><h2 id="privacyTitle">Your PDF never leaves this device</h2>
+    <p>The app has no upload, account or analytics. <span id="proof">Nothing here needs the internet.</span></p>
+    <p id="connection" role="status" hidden>Your browser is offline now, and redact still works.</p></div>
+    <nav aria-label="Project links"><a href="%%SOURCE%%" target="_blank" rel="noopener noreferrer">View source on GitHub</a><a id="offlineCopy" href="https://github.com/aaronkor/redact/releases/latest" target="_blank" rel="noopener noreferrer" hidden>Download the offline copy</a></nav>
+  </section>
   <div class="how">
     <div><b>01</b><strong>Set your rules</strong><p>Enter phrases here or import JSON from an AI agent.</p></div>
     <div><b>02</b><strong>Check every page</strong><p>Draw over signatures, images and anything the rules miss.</p></div>
     <div><b>03</b><strong>Inspect the copy</strong><p>Check the rebuilt PDF and its search text before saving.</p></div>
   </div>
-  <div id="homefoot"><button class="link" id="agent">Get the Gemini prompt <i data-i="arrow"></i></button><span>Works offline in current Microsoft Edge and Chrome</span></div>
+  <div id="homefoot"><button class="link" id="agent">Get the Gemini prompt <i data-i="arrow"></i></button><span>Version %%BUILD%% · Open source under AGPL v3 · For current Microsoft Edge and Chrome</span></div>
 </main>
 <main id="editor" hidden>
   <aside>
@@ -187,7 +194,7 @@
 <dialog id="guide">
  <div class="row"><h2>Using redact</h2><button class="plain" data-x aria-label="Close"><i data-i="close"></i></button></div>
  <h3>Keep your work private</h3>
- <p>Use a non-synced local folder and an approved browser profile with extensions, enhanced spellcheck, translation, sync and cloud assistants off. Disconnect from the network for stronger isolation. The app uses no server or persistent app storage. Your browser or operating system can keep traces.</p>
+ <p>Use a non-synced local folder and an approved browser profile with extensions, enhanced spellcheck, translation, sync and cloud assistants off. Disconnect from the network for stronger isolation. The app sends nothing to a server and keeps no persistent storage. If you opened it from a website, that site delivers the page and can see your IP address, but never your PDF. For highly sensitive files, use the downloaded copy. Your browser or operating system can keep traces.</p>
  <h3>Choose pages to include</h3>
  <p>Keep all pages or choose Custom and enter original PDF page numbers such as 1, 3-5, 9. The copy includes each selected page once in original order. You can run English OCR on just the selected pages. The editor still shows the full original. Review and search cover only the new copy.</p>
  <h3>Decide what to remove</h3>
@@ -198,7 +205,7 @@
  <h3>Check the copy</h3>
  <p>The app burns marks into new page images and rebuilds searchable words where possible. It drops original objects and excludes old invisible text layers. Review both the image and text on every page. Pre-existing covers, complex layouts and unusual fonts may mislead the text layer. Omit the layer on doubtful pages.</p>
  <p>Use the optional page checklist to track your review. Returning to edit rules clears that checklist. Keep the original. Reopen the saved file in a separate local PDF reader, search for private terms and known public text, and inspect at high zoom. Follow your organisation’s approval process. This tool has no independent security certification.</p>
- <details><summary>About and licence</summary><p>redact %%VERSION%% · AGPL v3 or later. Uses MuPDF.js 1.28.6, © Artifex Software, Inc. English OCR uses Tesseract.js-core 6.1.2 and the bundled English model. Distributed without warranty. See the included source package for build details.</p><pre>%%LICENSE%%</pre></details>
+ <details><summary>About and licence</summary><p>redact %%VERSION%% · AGPL v3 or later. Uses MuPDF.js 1.28.6, © Artifex Software, Inc. English OCR uses Tesseract.js-core 6.1.2 and the bundled English model. Distributed without warranty. See the <a href="%%SOURCE%%" target="_blank" rel="noopener noreferrer">source for this version</a> for build details.</p><pre>%%LICENSE%%</pre></details>
  <div class="actions"><button class="primary" data-x>Done</button></div>
 </dialog>
 <dialog id="busy"><h2 id="progressLabel">Reading the PDF</h2><p id="progressCount"></p><progress id="progress"></progress><div class="actions"><button id="cancel" class="outline">Cancel and close file</button></div></dialog>

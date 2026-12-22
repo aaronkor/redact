@@ -98,6 +98,12 @@ jobs:
       - run: python tests/sample.py
       - name: Open extracted HTML offline and exercise real downloads
         run: python -u tests/browser_test.py --package
+      - if: runner.os == 'Linux'
+        name: Test the hosted build with the network cut
+        run: |
+          mkdir -p dist/web
+          cp "tmp/Release build/redact.html" dist/web/index.html
+          python -u tests/web_test.py
       - name: Verify text, pixels and document structure independently
         run: python -u tests/verify.py
 
