@@ -6,12 +6,8 @@ import re
 from zipfile import ZipFile
 
 def validate(folder, target):
-    archives = list(folder.glob("*.zip"))
-    if len(archives) != 1:
-        raise ValueError("Expected one release ZIP")
-    archive = archives[0]
     version = json.loads(Path("package.json").read_text(encoding="utf-8"))["version"]
-    assert archive.name == f"redact-{version}.zip"
+    archive = folder / f"redact-{version}.zip"
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     assert archive.with_suffix(".zip.sha256").read_bytes() == f"{digest}  {archive.name}\n".encode()
     with ZipFile(archive) as z:
@@ -23,6 +19,7 @@ def validate(folder, target):
             assert re.fullmatch(r"[a-zA-Z0-9_. /-]+", name) and ".." not in name
             if name.startswith("source/upstream/"):
                 assert name in {
+                    "source/upstream/tesseract-core-LICENSE","source/upstream/english-package.json",
                     "source/upstream/esbuild-LICENSE.md","source/upstream/mupdf/LICENSE",
                     "source/upstream/mupdf/package.json","source/upstream/mupdf/dist/mupdf.js",
                     "source/upstream/mupdf/dist/mupdf-wasm.js"

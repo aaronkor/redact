@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as m from "mupdf";
+import {createRecognizer} from "./ocr.js";
 import fontData from "./font.js";
 import {checkRules,findMatches} from "./rules.js";
 
@@ -76,7 +77,35 @@ function open(buffer) {
     clean([probe,list,p]);
   }
   m.emptyStore();
-  return pages.map(({w,h,warnings,str})=>({w,h,warnings,chars:str.trim().length}));
+  return metadata();
+}
+function metadata(){
+  return pages.map(({w,h,warnings,str,words,uncertain})=>({w,h,warnings,chars:str.trim().length,words,uncertain}));
+}
+
+let recognize;
+async function scan(indices){
+  guard(indices.length && indices.every(i=>Number.isInteger(i)&&pages[i]&&!pages[i].ocr),"Select pages that have not been scanned yet.");
+  clearOutput();planned=null;current=null;
+  status("Loading English OCR",1,indices.length);
+  recognize ??= await createRecognizer(...await self.ocrAssets());
+  let total=pages.reduce((n,p)=>n+p.str.length,0);
+  for(const [number,i] of indices.entries()){
+    status("Recognising English · PDF page "+(i+1),number+1,indices.length);
+    const p=pages[i], page=source.loadPage(i);
+    const scale=Math.min(3.5,Math.sqrt(8000000/(p.w*p.h)));
+    const pix=page.toPixmap(m.Matrix.scale(scale,scale),m.ColorSpace.DeviceGray,false,false);
+    try {
+      const data=recognize(pix.getPixels(),pix.getWidth(),pix.getHeight(),scale);
+      total+=data.str.length-p.str.length;
+      guard(total<4000000,"Too much OCR text. Try a smaller document.");
+      const warnings=p.warnings.filter(w=>w.includes("annotations"));
+      warnings.push(!data.words?"OCR found no words":data.uncertain?
+        "OCR · "+data.uncertain+" uncertain words":"OCR · "+data.words+" words");
+      Object.assign(p,data,{ocr:true,warnings});
+    }finally{clean([pix,page]);m.emptyStore();}
+  }
+  return metadata();
 }
 function plan(rules){
   clearOutput(); planned=null; current=null;
@@ -100,7 +129,7 @@ function plan(rules){
       for(let i=start;i<end;i++){
         const ch=chars[i]; if(!ch||/\s/u.test(ch.c)) continue;
         if(ch.line!==last){emit();part=null;last=ch.line;gap=1.5;}
-        part=union(part,ch.box);gap=Math.max(gap,0.09*ch.size);
+        part=union(part,ch.box);gap=Math.max(gap,0.09*ch.size,pages[idx].ocr?2:0);
       }
       emit();
     });
@@ -196,7 +225,7 @@ function layer(chars,marks,rgb,base,w,h,s,W,H,alphabet){
     const rect=group.reduce((r,c)=>union(r,c.box),null);
     if(!valid(rect)||rect[0]<-0.01||rect[1]<-0.01||rect[2]>w+0.01||rect[3]>h+0.01)return;
     if(marks.some(r=>overlaps(r,rect)))return;
-    if(!group.every(g=>valid(g.box)&&visible(g.box,rgb,base,s,W,H)))return;
+    if(base && !group.every(g=>valid(g.box)&&visible(g.box,rgb,base,s,W,H)))return;
     const [l,t,r,b]=rect;
     const corners=[l*dx+t*dy,r*dx+b*dy,r*dx+t*dy,l*dx+b*dy];
     const advance=(Math.max(...corners)-Math.min(...corners))/group.length;
@@ -247,10 +276,15 @@ async function buildPage(doc,ref,alpha,i,scale,skip) {
     guard(pix.getStride()===W*3 && pix.getX()===0 && pix.getY()===0,"Unsupported page geometry.");
     const marks=planned[i].map(a=>a.box);
     const rects=marks.map(b=>coords(b,scale,W,H));
-    if(!skip && pages[i].str.trim())({base,data}=separate(list,[0,0,w,h],matrix,pix.getBounds()));
+    if(!skip && !pages[i].ocr && pages[i].str.trim())({base,data}=separate(list,[0,0,w,h],matrix,pix.getBounds()));
     const rgb=pix.getPixels();
     maskPixels(rgb,W,H,rects);
-    const text=base?layer(data.chars,marks.map(b=>pad(b,0.75,w,h)),rgb,base.getPixels(),w,h,scale,W,H,alpha):"";
+    if(!skip && pages[i].ocr){
+      // Never copy recognition from under an applied mark. For unmarked
+      // pages use the existing recognition of the original visible pixels.
+      data=marks.length?recognize(rgb,W,H,scale):pages[i];
+    }
+    const text=data?layer(data.chars,marks.map(b=>pad(b,0.75,w,h)),rgb,base?.getPixels(),w,h,scale,W,H,alpha):"";
     // The only pixel stream handed to the new PDF is the already masked RGB buffer.
     const compressed=await new Response(new Blob([rgb]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer();
     const im=doc.addRawStream(new Uint8Array(compressed),{Type:"XObject",Subtype:"Image",Width:W,Height:H,
@@ -309,6 +343,8 @@ const receive=async({data:{id,op,arg}})=>{
   try {
     let value;
     if(op==="open")value=open(arg);
+    if(op==="scan")value=await scan(arg);
+    if(op==="ocrText")value=pages[arg].str;
     if(op==="plan")value=plan(arg);
     if(op==="view")value=render(arg);
     if(op==="build")value=await build(arg);

@@ -77,9 +77,29 @@ def extra(folder):
     doc.save(folder/'locked.pdf',encryption=f.PDF_ENCRYPT_AES_256,user_pw="private",owner_pw="private-owner")
     doc.close()
 
+def scans(folder):
+    """Every page has pixels only. Never embed a source text layer."""
+    import pymupdf as f
+    doc=f.open()
+    for i in range(100):
+        art=f.open()
+        original=art.new_page(width=380,height=210)
+        original.insert_text((32,46),"Garden inspection report",fontname="hebo",fontsize=19)
+        original.insert_text((32,92),"Private name: Casey Reed",fontsize=17)
+        original.insert_text((32,135),"Public notes remain searchable.",fontsize=16)
+        original.insert_text((32,175),f"Record number {i+1:03d}",fontsize=14)
+        pix=original.get_pixmap(matrix=f.Matrix(3.5,3.5),colorspace=f.csGRAY)
+        page=doc.new_page(width=380,height=210)
+        page.insert_image(page.rect,stream=pix.tobytes("png"))
+        assert not page.get_text().strip()
+        art.close()
+    doc.save(folder/"scans.pdf",deflate=True)
+    doc.close()
+
 if __name__=='__main__':
     # The demo is tracked independently. Never overwrite it during tests.
     folder=Path('tmp/pdfs')
     folder.mkdir(exist_ok=True,parents=True)
     sample(folder/'hundred.pdf',100)
     extra(folder)
+    scans(folder)

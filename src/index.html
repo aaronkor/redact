@@ -52,6 +52,8 @@
    <section class="scrollpanel" id="editPanel">
     <div class="row"><h2>Redaction rules</h2><button id="json" class="outline small"><i data-i="code"></i>JSON</button></div>
     <p class="hint" id="summary"></p>
+    <div class="row"><button class="outline small" id="ocr">English OCR</button><button class="link" id="readOcr" hidden>Check OCR text</button></div>
+    <div class="hint" id="ocrInfo"></div>
     <div class="group">
       <label for="terms" class="label">Names and phrases</label>
       <textarea maxlength="155000" id="terms" placeholder="Type one phrase per line" rows="3" autocorrect="off" autocomplete="off" autocapitalize="off"></textarea>
@@ -130,6 +132,21 @@
    <div id="status" role="status"></div>
   </div>
 </main>
+<dialog id="ocrDialog">
+ <div class="row"><h2>English OCR</h2><button class="plain" data-x aria-label="Close"><i data-i="close"></i></button></div>
+ <p>Find printed English words in upright scans. Everything runs locally. Large scans can take several minutes.</p>
+ <label for="ocrScope" class="label">Pages to recognise</label>
+ <select id="ocrScope"></select>
+ <p>OCR replaces text detection on the selected pages. Your rules and boxes stay in place. A partial word match covers the whole recognised word.</p>
+ <p class="alert">OCR can miss words or read them incorrectly. Compare every page against the scan and draw over anything it missed.</p>
+ <div class="actions"><button class="outline" data-x>Cancel</button><button class="primary" id="startOcr">Run OCR</button></div>
+</dialog>
+<dialog id="textDialog">
+ <div class="row"><h2 id="ocrTitle">Recognised text</h2><button class="plain" data-x aria-label="Close"><i data-i="close"></i></button></div>
+ <p>This is the original page text before redaction. It may contain confidential details. Check it against the image.</p>
+ <pre id="ocrText" tabindex="0"></pre>
+ <button class="primary" data-x>Done</button>
+</dialog>
 <dialog id="rulesDialog">
  <div class="row"><h2>Rules JSON</h2><button class="plain" data-x aria-label="Cancel"><i data-i="close"></i></button></div>
  <p>Paste JSON or load a file to replace the current rules, including drawn boxes. Keep private terms local.</p>
@@ -148,7 +165,7 @@
 <dialog id="confirm">
  <h2>Build a review copy?</h2><p id="totals"></p>
  <p>A new file will contain the marked page images and a rebuilt layer of searchable words. Words touching marks can lose searchability. Forms, links, bookmarks, annotations and accessibility tags won’t carry over.</p>
- <p>Check the result before saving. This tool does not run OCR or decide what is confidential.</p>
+ <p>Check the result before saving. On marked OCR pages, the app reads the blacked-out image again to build searchable text. Check for recognition errors.</p>
  <p class="alert" id="confirmNote" hidden></p>
  <label class="label" for="dpi">Page resolution</label>
  <select id="dpi"><option value="216">216 dpi · sharper text</option><option value="144">144 dpi · smaller file</option></select>
@@ -159,14 +176,14 @@
  <h3>Keep your work private</h3>
  <p>Use a non-synced local folder and an approved browser profile with extensions, enhanced spellcheck, translation, sync and cloud assistants off. Disconnect from the network for stronger isolation. The app uses no server or persistent app storage. Your browser or operating system can keep traces.</p>
  <h3>Decide what to remove</h3>
- <p>Check what the recipient is allowed to see. Review names, contact details, references, signatures, images, headers and footers. Rules are suggestions. Variants, broken text, images and scans can escape matching. No OCR is included. Use the arrows to visit every page.</p>
+ <p>Check what the recipient is allowed to see. Review names, contact details, references, signatures, images, headers and footers. Rules are suggestions. Variants, broken text, images and scans can escape matching. For scanned pages, run English OCR first. Inspect uncertain or missing words and mark them manually. Use the arrows to visit every page.</p>
  <h3>Use rules again</h3>
  <p>Enter terms locally or choose JSON to replace all rules from a file. Edit any placeholder names before building. Save JSON only in a protected location. Box coordinates depend on the document layout.</p>
  <button class="link" id="guidePrompt">Get the AI prompt <i data-i="arrow"></i></button>
  <h3>Check the copy</h3>
- <p>The app burns marks into new page images and rebuilds searchable words where possible. It drops original objects and excludes invisible OCR text. Review both the image and text on every page. Pre-existing covers, complex layouts and unusual fonts may mislead the text layer. Omit the layer on doubtful pages.</p>
+ <p>The app burns marks into new page images and rebuilds searchable words where possible. It drops original objects and excludes old invisible text layers. Review both the image and text on every page. Pre-existing covers, complex layouts and unusual fonts may mislead the text layer. Omit the layer on doubtful pages.</p>
  <p>Use the optional page checklist to track your review. Returning to edit rules clears that checklist. Keep the original. Reopen the saved file in a separate local PDF reader, search for private terms and known public text, and inspect at high zoom. Follow your organisation’s approval process. This tool has no independent security certification.</p>
- <details><summary>About and licence</summary><p>redact %%VERSION%% · AGPL v3 or later. Uses MuPDF.js 1.28.6, © Artifex Software, Inc. Distributed without warranty. See the included source package for build details.</p><pre>%%LICENSE%%</pre></details>
+ <details><summary>About and licence</summary><p>redact %%VERSION%% · AGPL v3 or later. Uses MuPDF.js 1.28.6, © Artifex Software, Inc. English OCR uses Tesseract.js-core 6.1.2 and the bundled English model. Distributed without warranty. See the included source package for build details.</p><pre>%%LICENSE%%</pre></details>
  <div class="actions"><button class="primary" data-x>Done</button></div>
 </dialog>
 <dialog id="busy"><h2 id="progressLabel">Reading the PDF</h2><p id="progressCount"></p><progress id="progress"></progress><div class="actions"><button id="cancel" class="outline">Cancel and close file</button></div></dialog>

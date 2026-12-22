@@ -20,11 +20,11 @@ python tests/browser_test.py --package
 python tests/verify.py
 ```
 
-Set `CHROMIUM_PATH` to use an existing Chromium executable. Where managed policies prevent file navigation, pass `--memory` to the browser test to exercise the built HTML in memory. This does not test double-click launch. The test uses an offline browser context. It verifies the sample workflow, manual boxes, validation, excluded inputs and a synthetic 100-page document. The independent checks use PDFium and pypdf on all platforms, plus Poppler on Linux to inspect text, page counts, image pixels and PDF structure. Test outputs are written to `tmp/pdfs`.
+Set `CHROMIUM_PATH` to use an existing Chromium executable. Where managed policies prevent file navigation, pass `--memory` to the browser test to exercise the built HTML in memory. This does not test double-click launch. The test uses an offline browser context. It verifies the sample workflow, manual boxes, validation, excluded inputs and two synthetic 100-page documents (searchable and image-only). The independent checks use PDFium and pypdf on all platforms, plus Poppler on Linux to inspect text, page counts, image pixels and PDF structure. Test outputs are written to `tmp/pdfs`.
 
 ## Coverage and release checks
 
-The Node suite measures the first-party rules and worker modules with V8. It requires at least 95% line coverage, 90% function coverage and 80% branch coverage in aggregate. This metric excludes UI code, dependencies, test scripts and generated assets. The browser suite tests UI behaviour separately on three operating systems. It checks the actual release archive, JSON import and export, malformed input, manual and repeated areas, consent before saving, excluded search layers, network requests and cross-document state.
+The Node suite measures the first-party rules, OCR and PDF worker modules with V8. It requires at least 95% line coverage, 90% function coverage and 80% branch coverage in aggregate. This metric excludes UI code, dependencies, test scripts and generated assets. The browser suite tests UI behaviour separately on three operating systems. It checks the actual release archive, JSON import and export, malformed input, manual and repeated areas, consent before saving, excluded search layers, network requests and cross-document state.
 
 See [release instructions](docs/releases.md) for how the jobs gate publication.
 

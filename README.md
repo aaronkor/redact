@@ -13,11 +13,17 @@ The app runs from one HTML file. It has no backend, analytics, cloud API or acco
 
 Read the [Desktop quick start](START%20HERE.txt) before opening sensitive files.
 
+## Scanned documents
+
+Open your file, select **Run English OCR**, choose which pages to recognise and click **Run OCR**. The English model runs locally, one page at a time. Use **Check OCR text** to compare the recognition with the actual page. Enter terms or import rules, then draw boxes over any missed content. A match inside a recognised word marks the full word. The app recognises marked pages again after blackening the pixels, so their new search text comes from the redacted image.
+
+Use upright, printed English pages. Low resolution, handwriting, rotation, tables and unusual layouts can produce incorrect words and coordinates. Large scans may need several minutes or exceed browser memory. Keep the tab open until you finish reviewing and saving. The OCR engine requires WebAssembly SIMD support.
+
 ## What it preserves
 
 The app writes redactions into losslessly compressed page images and builds a new searchable text layer from eligible unmarked words. It checks the marked pixels in the output and searches the reconstructed text for outstanding rule matches. This preserves the visible layout of ordinary documents. Text selection, search coverage and print sharpness can change. Original links, bookmarks, annotations, attachments, tags and signatures do not carry over.
 
-**Review every page before sharing.** This project is a prototype without independent security certification. Rules can miss text, particularly in scans, images, hidden layers and complex layouts. There is no OCR. Mark images manually, inspect the text layer and omit it on doubtful pages. Use an approved process for regulated disclosures. See [security and privacy](SECURITY.md) and [how the engine works](docs/architecture.md).
+**Review every page before sharing.** This project is a prototype without independent security certification. Rules can miss text, particularly in scans, images, hidden layers and complex layouts. Check images manually, inspect the text layer and omit it on doubtful pages. Use an approved process for regulated disclosures. See [security and privacy](SECURITY.md) and [how the engine works](docs/architecture.md).
 
 ## Reusable rules
 
@@ -48,4 +54,4 @@ Open `dist/redact.html` locally. To prepare a versioned ZIP and SHA-256 checksum
 
 ## Licence
 
-[GNU Affero General Public License v3.0 or later](LICENSE). The application uses MuPDF.js by Artifex Software, Inc. See [dependency and source information](docs/architecture.md#source-and-licence). The npm package is marked private to avoid accidental registry publication. This setting has no bearing on the licence or GitHub visibility.
+[GNU Affero General Public License v3.0 or later](LICENSE). The application uses MuPDF.js by Artifex Software, Inc. and Tesseract.js-core with bundled English data. See [third-party notices](THIRD_PARTY.md). See [dependency and source information](docs/architecture.md#source-and-licence). The npm package is marked private to avoid accidental registry publication. This setting has no bearing on the licence or GitHub visibility.

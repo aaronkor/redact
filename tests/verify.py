@@ -31,6 +31,8 @@ def check(file,n,bad):
                 for phrase in ['inspectionnotes','includesafull','record%03d'%(i+1),'irrigationsystem']:
                     assert phrase in t, (file,i+1,phrase,t)
                 if i%2: assert 'morganlane' in t
+            if file=="scans":
+                assert "gardeninspectionreport" in t and "publicnotesremainsearchable" in t,(i,t)
             if file=='edge':
                 if i==0:assert 'visibleheading' in t
                 if i==1:assert 'ordinarytext' in t
@@ -55,9 +57,14 @@ def check(file,n,bad):
         if file=="omit":
             black((1,706,611,791))
             assert image.crop((0,0,image.width,500)).getextrema()[0][1]>200
+        if file=="scans":
+            # Name location in the input fixture, including the descender.
+            black((142,79,232,95))
+            assert image.crop((80,60,850,155)).convert("L").getextrema()[0]<40
         if file=="demo" and i==1:black((49,39,160,60))
     print(file,n,'pages passed')
 check('hundred',100,['casey','reed','example.','+1(202)','555-0146','843941362001','SOURCE_METADATA_ONLY'])
 check('edge',3,['Alex','Smith','CONFIDENTIAL','INVISIBLEWHITE','COVERED','IMAGE_ONLY','ANNOTATION_SECRET','SECRET_LINK','SECRET_ATTACHMENT','example.'])
 check('demo',2,['casey','reed','example.','+1(202)','555-0146','843941362001'])
 check("omit",2,["Trainingdocument","norealcontactdetails"])
+check("scans",100,["casey","reed"])

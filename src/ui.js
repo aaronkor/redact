@@ -35,7 +35,7 @@ function closeFile(){
   $("paper").removeAttribute("src");$("boxes").replaceChildren();
   if(pageURL)URL.revokeObjectURL(pageURL);
   for(const id of ["file","terms","test","source","jsonFile"])$(id).value="";
-  for(const id of ["summary","filename","layer","status","message","noText","noMatch","jsonError","planError","warning"])write(id,"");
+  for(const id of ["ocrInfo","ocrText","summary","filename","layer","status","message","noText","noMatch","jsonError","planError","warning"])write(id,"");
   document.querySelectorAll('input[type="checkbox"]').forEach(c=>c.checked=false);
   document.querySelectorAll('dialog[open]').forEach(d=>d.close());
   show("home");show("editor",false);show("close",false);show("sheet",false);
@@ -78,14 +78,61 @@ async function openFile(file){
     write("filename",file?file.name:"Practice document.pdf");
     show("home",false);show("editor");show("close");setStage(false);
     write("pageCount","/ "+pages.length);
-    const n=flags().length;
-    write("scanInfo",n?fmt(n)+" with images, little text, invisible text or omitted annotations. Check visually. No OCR.":"No scan warnings. Check every page visually for missed details.");
-    $("flagged").disabled=!n;$("flagged").querySelector("span").textContent=n;
+    updateOCR();
     const rules=emptyRules();
     if(!file){rules.patterns=["email"];rules.terms=["Casey Reed"];}
     setRules(rules);await drawPage(true);
   }catch(err){closeFile();fatal(err.message);}
 }
+function scopes(){
+  const all=pages.flatMap((p,i)=>p.words===undefined?[i]:[]);
+  const scans=all.filter(i=>pages[i].chars<20||pages[i].warnings.includes("Invisible text or OCR"));
+  return {scans,all,one:all.includes(index)?[index]:[]};
+}
+function updateOCR(){
+  const {all,scans}=scopes(),done=pages.length-all.length;
+  const n=flags().length;
+  write("scanInfo",n?fmt(n)+" to inspect visually, including any OCR pages.":"Check every page visually for missed details.");
+  $("flagged").disabled=!n;$("flagged").querySelector("span").textContent=n;
+  $("ocr").disabled=!all.length;
+  write("ocr",scans.length?"Run English OCR":done&&!all.length?"OCR complete":"English OCR");
+  write("ocrInfo",scans.length?"Possible scans on "+fmt(scans.length)+". Run OCR before applying text rules.":
+    done?"English OCR applied to "+fmt(done)+". Verify every page.":"Use OCR for text in scanned images.");
+  show("readOcr",pages[index].words!==undefined);
+}
+listen("ocr",()=>{
+  const options=$("ocrScope");
+  options.replaceChildren();
+  const labels={scans:"Possible scans",one:"Current page",all:"All remaining pages"};
+  for(const key of ["scans","one","all"]){
+    const list=scopes()[key];
+    if(list.length) options.add(new Option(labels[key]+" ("+list.length+")",key));
+  }
+  pop("ocrDialog");
+});
+listen("startOcr",async()=>{
+  const targets=scopes()[$("ocrScope").value];
+  $("ocrDialog").close();
+  clearTimeout(debounce);planID++;viewID++;
+  progress("Starting English OCR");
+  try{
+    pages=await call("scan",targets);
+    $("busy").close();
+    setPreview(false);updateOCR();refresh();await drawPage(true);
+  }catch(err){
+    closeFile();
+    fatal("OCR stopped. No copy was saved. Try fewer pages or a smaller file. "+err.message);
+  }
+});
+listen("readOcr",async()=>{
+  const page=index;
+  const text=await call("ocrText",page);
+  if(page!==index||final)return;
+  write("ocrTitle","OCR before redaction · page "+(page+1));
+  write("ocrText",text||"No text found. Inspect the image and mark it manually.");
+  pop("textDialog");$("ocrText").scrollTop=0;
+});
+$("textDialog").onclose=()=>write("ocrText","");
 function setStage(isFinal){
   final=isFinal;checked.clear();
   for(const id of ["editPanel","prepare","mode"])show(id,!isFinal);
@@ -157,6 +204,7 @@ function drawBoxes(){
   const tip=final?"Review the image and the search text for this page.":preview?"Preview only. Switch to Marks to draw.":"Drag to mark an area.";
   write("status","Page "+(index+1)+"  ·  "+list.length+(list.length===1?" mark":" marks")+"  ·  "+tip);
   $("skip").checked=omitted.has(index);
+  show("readOcr",!final && pages[index].words!==undefined);
   if(final)reviewState();
   note("warning",final?(!($("layer").dataset.has==="yes")?"No searchable text on this page.":""):
     (warnings.length?warnings.join(" · ")+". Inspect this page manually.":""));
@@ -330,6 +378,7 @@ listen("prepare",()=>{
   if(!current?.total)return;
   write("totals",$("summary").textContent+". The copy will contain "+fmt(pages.length)+".");
   const notes=[];
+  if(scopes().scans.length)notes.push("Some possible scans have not been recognised. Consider running English OCR.");
   if(flags().length)notes.push("Visually inspect "+fmt(flags().length)+" with warnings.");
   if(omitted.size)notes.push("Search text omitted by request on "+fmt(omitted.size)+".");
   if(current.terms.includes(0))notes.push("Some terms had no matches.");

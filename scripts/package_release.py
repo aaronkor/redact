@@ -24,9 +24,9 @@ files = {
     "LICENSE": root / "LICENSE",
 }
 for path in """
-README.md CONTRIBUTING.md SECURITY.md LICENSE package.json package-lock.json
+README.md CONTRIBUTING.md SECURITY.md THIRD_PARTY.md LICENSE package.json package-lock.json
 build.mjs scripts/package_release.py docs/architecture.md docs/releases.md
-src/font.js src/index.html src/prompt.txt src/rules.js src/sample.pdf
+src/font.js src/ocr.js src/index.html src/prompt.txt src/rules.js src/sample.pdf
 src/style.css src/ui.js src/worker.js tests/requirements.txt tests/font.py
 tests/sample.py tests/browser_test.py tests/verify.py tests/rules.test.mjs
 tests/worker.test.mjs tests/check_archive.py
@@ -35,6 +35,8 @@ rules.schema.json sample-rules.json
     files["source/" + path] = root / path
 for path in ["LICENSE", "package.json", "dist/mupdf.js", "dist/mupdf-wasm.js"]:
     files["source/upstream/mupdf/" + path] = root / "node_modules/mupdf" / path
+files["source/upstream/tesseract-core-LICENSE"] = root / "node_modules/tesseract.js-core/LICENSE"
+files["source/upstream/english-package.json"] = root / "node_modules/@tesseract.js-data/eng/package.json"
 files["source/upstream/esbuild-LICENSE.md"] = root / "node_modules/esbuild/LICENSE.md"
 
 archive = app.with_name(f"redact-{version}.zip")

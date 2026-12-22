@@ -1,5 +1,5 @@
 redact   /   Desktop quick start
-For ordinary searchable PDFs
+For ordinary searchable PDFs and upright, printed English scans
 
 GET STARTED
 
@@ -33,7 +33,7 @@ BEFORE OPENING A CONFIDENTIAL FILE
   profile with extensions, sync, translation, cloud assistants and enhanced
   spellchecking disabled. Reconnect only after closing the file and securing
   the results. The program makes no network requests. It cannot control the
-  browser, Windows, enterprise monitoring, synced folders or clipboard history.
+  browser, operating system, enterprise monitoring, synced folders or clipboard history.
 • Use trusted, ordinary PDFs. Stop if the file is signed, encrypted, interactive
   or requires exact vector fidelity, tagged accessibility or the original
   signature. Some of these conditions block opening. The tool omits annotations
@@ -69,12 +69,24 @@ Per-page search-text exclusions and the review checklist are session-only.
 
 WORK THROUGH YOUR PDF
 
-1. Open PDF. With your own document, no rules are preselected. Enter literal
+1. Open PDF. With your own document, no rules are preselected.
+
+   For a scan, select “Run English OCR”. Choose “Possible scans” or “All
+   remaining pages” for the whole document, then “Run OCR”. The English
+   model is included. The PDF never leaves the browser. OCR processes pages
+   in sequence and may take several minutes. Keep the tab open. Cancelling
+   closes the file and discards your work. “Check OCR text” shows the original
+   recognised words for the current page. Keep these words private. If text
+   is missing, misspelled or misaligned, draw boxes over the relevant areas.
+   Mixed pages may need the “Current page” option. OCR replaces text matching
+   on the pages you choose. Partial matches cover the whole recognised word.
+
+   Enter literal
    terms one per line. Include spelling variants, initials, split words and
    alternate identifiers. Matching is case-insensitive, ignores whitespace
    and finds substrings within one page. It can cross line or column breaks.
    Review zero-match terms carefully. Pattern matching is approximate.
-   Phone and long-number categories overlap. Text in pictures is not read.
+   Phone and long-number categories overlap. Images need OCR or manual boxes.
 
 2. Use the arrows or type a page number and press Enter. “Marked pages”
    jumps to the next marked page. “Pages to check” cycles through warnings.
@@ -83,14 +95,16 @@ WORK THROUGH YOUR PDF
    “Draw on every page” repeats the next boxes until you turn it off.
    To remove an automatic mark, refine its rule or replace it with manual boxes.
 
-3. Preview the marks. If a page is a scan, use manual boxes or an approved
-   offline OCR/redaction product. No OCR is included. If an existing cover,
+3. Preview the marks. OCR can miss names and digits, especially on skewed,
+   faint or handwritten pages. Check all pages manually. If an existing cover,
    hidden text or a complex layout makes the text layer doubtful, select
    “Omit search text on this page”. That page will be image-only.
 
 4. Build the review copy. Start with 216 dpi. Try 144 dpi for smaller files.
    The app rebuilds every page from pixels with the marked areas blackened.
    It adds back eligible words outside the boxes as an invisible search layer.
+   Marked OCR pages are recognised again from the blacked-out pixels. Review
+   this new text too. It can differ from the first pass.
    It does not copy original PDF objects, bookmarks, links, attachments, notes,
    author metadata or previous revisions. Page appearance is rasterised.
    Small text and vector art may be less sharp. Selection order and search

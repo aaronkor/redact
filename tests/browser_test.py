@@ -9,7 +9,7 @@ def check_error(p):
     if p.locator('#errorDialog').is_visible():
         raise RuntimeError(p.locator('#message').inner_text())
 def wait(p,sel):
-    p.wait_for_selector(sel+", #errorDialog[open]",timeout=120000)
+    p.wait_for_selector(sel+", #errorDialog[open]",timeout=360000)
     check_error(p)
 def snap(p,name):
     p.screenshot(path=tmp/(name+'.png'),full_page=True)
@@ -51,6 +51,27 @@ def run():
         else: p.goto(path)
         snap(p,'home')
         p.click('#agent');assert 'redact' in p.input_value('#prompt');p.click('#promptDialog [data-x]:has-text("Done")')
+        open_doc(p,"scans")
+        assert "100 pages" in p.inner_text("#ocrInfo")
+        assert not p.is_enabled("#prepare")
+        p.click("#ocr")
+        assert p.input_value("#ocrScope")=="scans"
+        p.click("#startOcr")
+        wait(p,"#readOcr:visible")
+        wait(p,"#sheet:visible")
+        p.click("#readOcr")
+        wait(p,"#textDialog:visible")
+        assert "Casey Reed" in p.inner_text("#ocrText")
+        p.click("#textDialog button:has-text('Done')")
+        rules(p,{"version":1,"terms":["Casey Reed"],"patterns":[],"areas":[]})
+        assert "100 marks on 100 of 100 pages" in p.inner_text("#summary")
+        snap(p,"ocr")
+        export(p,"scans","216")
+        assert "100 with search text" in p.inner_text("#resultInfo")
+        assert "Casey" not in p.inner_text("#layer")
+        assert "Garden" in p.inner_text("#layer")
+        close_file(p)
+        assert p.text_content("#ocrText")==""
         open_doc(p)
         snap(p,'editor')
         p.click('#json');p.fill('#source','{"version": 1, "patterns": ["execute"]}');p.click('#apply')

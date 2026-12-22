@@ -1,6 +1,6 @@
 {
   "name": "redact",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Offline PDF redaction with reusable JSON rules and searchable output",
   "license": "AGPL-3.0-or-later",
@@ -10,11 +10,13 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test --experimental-test-coverage --test-coverage-include=src/rules.js --test-coverage-include=src/worker.js --test-coverage-lines=95 --test-coverage-functions=90 --test-coverage-branches=80 tests/rules.test.mjs tests/worker.test.mjs",
+    "test": "node --test --experimental-test-coverage --test-coverage-include=src/rules.js --test-coverage-include=src/worker.js --test-coverage-include=src/ocr.js --test-coverage-lines=95 --test-coverage-functions=90 --test-coverage-branches=80 tests/rules.test.mjs tests/worker.test.mjs",
     "package": "npm run build && python scripts/package_release.py"
   },
   "dependencies": {
-    "mupdf": "1.28.6"
+    "@tesseract.js-data/eng": "1.0.0",
+    "mupdf": "1.28.6",
+    "tesseract.js-core": "6.1.2"
   },
   "devDependencies": {
     "esbuild": "0.25.11"

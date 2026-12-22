@@ -11,12 +11,16 @@ async function bundle(file,format){
           .replace("new Shade(shade), fromMatrix(ctm)","new Shade(libmupdf._wasm_keep_shade(shade)), fromMatrix(ctm)");
         return {contents,loader:"js"};
       });
-    }}],external:['node:fs','module'],write:false,charset:'ascii',legalComments:'inline',define:{'process':'undefined'}});
+    }}],external:['node:fs','module','fs','path','crypto'],write:false,charset:'ascii',legalComments:'inline',define:{'process':'undefined'}});
   return out.outputFiles[0].text;
 }
 const gz=gzipSync(read("node_modules/mupdf/dist/mupdf-wasm.wasm"),{level:9}).toString("base64");
 const init='globalThis.$libmupdf_wasm_Module={locateFile:()=>"embedded.wasm",print(){},printErr(){},wasmBinary:new Uint8Array(await new Response(new Blob([Uint8Array.from(atob("'+gz+'"),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())};\n';
-const worker='self.pending=[];self.onmessage=e=>self.pending.push(e);(async()=>{'+init+(await bundle('src/worker.js','esm')).replaceAll('import.meta.url','self.location.href')+'})().catch(err=>{postMessage({bootFailed:true});});';
+const ocrWasm=gzipSync(read("node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm"),{level:9}).toString("base64");
+const english=read("node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz").toString("base64");
+const ocrInit=`self.ocrAssets=async()=>Promise.all(["${ocrWasm}","${english}"].map(async data=>
+  new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())));`;
+const worker='self.pending=[];self.onmessage=e=>self.pending.push(e);(async()=>{'+init+ocrInit+(await bundle('src/worker.js','esm')).replaceAll('import.meta.url','self.location.href')+'})().catch(err=>{postMessage({bootFailed:true});});';
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const vars={VERSION:JSON.parse(text("package.json")).version,ENGINE:Buffer.from(worker,'utf8').toString('base64'),DEMO:read('src/sample.pdf').toString('base64'),CSS:text('src/style.css'),LICENSE:escape(text('node_modules/mupdf/LICENSE')),PROMPT:escape(text('src/prompt.txt')),APP:(await bundle('src/ui.js','iife')).replace(/<\/script/gi,'<\\/script')};
 mkdirSync('dist',{recursive:true});

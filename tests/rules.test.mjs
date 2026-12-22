@@ -62,3 +62,14 @@ test("disabled detectors leave text untouched and short numbers are ignored", ()
   assert.deepEqual(matches("x@example.net 123456789", {}), []);
   assert.deepEqual(matches("123456", {patterns:["phone","long_number"]}), []);
 });
+
+test("OCR keeps page coordinates and word boundaries for partial matches",async()=>{
+  const {parseWords}=await import("../src/ocr.js");
+  const row=(n,word,x)=>[5,1,1,1,n,1,x,40,120,32,70,word].join("\t");
+  const {str,chars,uncertain}=parseWords([row(1,"VIP",24),row(1,"CLIENT",160),
+    row(2,"SECOND",24),row(2,"invalid",-1)].join("\n"),4,400,400);
+  assert.equal(str,"VIP CLIENT\nSECOND");
+  assert.equal(uncertain,3);
+  assert.deepEqual(chars[5].box,[40,10,70,18]);
+  assert.equal(chars[4].box,chars[9].box);
+});

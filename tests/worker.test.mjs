@@ -2,6 +2,7 @@
 import test, {before} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {PDFDocument} from "mupdf";
 import {emptyRules} from "../src/rules.js";
 
 // Each fresh worker owns one document. Keep MuPDF and the PDF data path real.
@@ -26,12 +27,29 @@ const profile=JSON.parse(readFileSync("sample-rules.json","utf8"));
 let call, pages;
 before(async()=>{
   call=await worker();
-  pages=await call("open",demo);
+  // The demo copy has an extra invisible string and annotation. Neither
+  // is allowed to survive reconstruction or enter OCR results.
+  const source=new PDFDocument(demo);
+  const page=source.loadPage(0);
+  const obj=page.getObject();
+  const hidden=source.addStream("BT /F1 11 Tf 3 Tr 25 18 Td (HiddenValue) Tj ET",{});
+  obj.put("Contents",[obj.get("Contents"),hidden]);
+  page.createAnnotation("Text").setContents("Confidential note");
+  const bytes=source.saveToBuffer("compress");
+  pages=await call("open",bytes.asUint8Array().slice());
+  bytes.destroy();page.destroy();source.destroy();
 });
 
 test("a second document cannot leak the first document into another session",async()=>{
   await assert.rejects(call("open", demo), /new worker/);
   assert.equal(pages.length,2);
+});
+
+test("source warnings flag hidden and annotated page content",async()=>{
+  assert.ok(pages[0].warnings.includes("Invisible text or OCR"));
+  assert.ok(pages[0].warnings.includes("Comments or annotations omitted"));
+  const view=await call("view",{index:0,scale:1,final:false});
+  assert.match(view.text,/HiddenValue/);
 });
 
 test("a failed plan blocks a subsequent build",async()=>{
@@ -65,7 +83,7 @@ test("redact, rebuild, search and discard without stale results",async()=>{
   assert.deepEqual(await call("search","casey"),[]);
   assert.deepEqual(await call("search","INSPECTION NOTES"),[1,2]);
   const output=await call("view",{...view,final:true});
-  assert.doesNotMatch(output.text,/casey|example\.|555-0146/i);
+  assert.doesNotMatch(output.text,/HiddenValue|Confidential note|casey|example\.|555-0146/i);
   assert.notDeepEqual(original.png,output.png);
   await call("discard");
   assert.deepEqual(await call("search","inspection notes"),[]);
@@ -81,4 +99,27 @@ test("repeating and page-specific marks scale correctly and all layers can be om
   const {noText}=await call("build",{dpi:144,omit:[0]});
   assert.deepEqual(noText,[1,2]);
   assert.deepEqual(await call("search","Mossfield"),[]);
+});
+
+test("offline English OCR uses visible pixels and rebuilds marked search text",async()=>{
+  const {gunzipSync}=await import("node:zlib");
+  self.ocrAssets=async()=>[
+    readFileSync("node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm"),
+    gunzipSync(readFileSync("node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz"))
+  ];
+  await assert.rejects(call("scan",[]),/Select pages/);
+  const result=await call("scan",[0]);
+  assert.ok(result[0].words>30);
+  assert.equal(result[1].words,undefined);
+  assert.match(await call("ocrText",0),/Casey Reed/i);
+  assert.doesNotMatch(await call("ocrText",0),/HiddenValue/);
+  await assert.rejects(call("scan",[0]),/Select pages/);
+  await call("plan",{...emptyRules(),terms:["casey","Reed"]});
+  const output=await call("build",{dpi:216,omit:[]});
+  assert.deepEqual(output.noText,[]);
+  assert.deepEqual(await call("search","inspection notes"),[1,2]);
+  assert.deepEqual(await call("search","Casey"),[]);
+  await call("plan",{...emptyRules(),areas:[{page:2,box:[0,0,1,1]}]});
+  assert.deepEqual((await call("build",{dpi:144,omit:[]})).noText,[2]);
+  assert.deepEqual(await call("search","Casey"),[1]);
 });
