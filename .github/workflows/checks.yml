@@ -70,7 +70,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
+        # macos-15 is paused because GitHub often assigns it no runner. See issue 3.
+        os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -123,7 +124,7 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.artifact }}
           merge-multiple: true
           path: dist
-      - name: Publish only the archive tested on all three systems
+      - name: Publish only the archive tested on both systems
         working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
@@ -146,7 +147,7 @@ jobs:
           cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
           **Download the versioned redact ZIP under Assets.** Extract the whole archive, open **redact.html** in a current desktop Chromium browser and choose **Try a sample**. No installation or internet connection is needed.
 
-          The same archive passed offline Chromium tests on Windows, macOS and Linux, including a searchable 100-page PDF and a separate 100-page scan. The ZIP includes source, a quick start, a generic AI prompt and JSON rules. The adjacent SHA-256 file lets you check the download.
+          The same archive passed offline Chromium tests on Windows and Linux, including a searchable 100-page PDF and a separate 100-page scan. This version was not tested on macOS. The ZIP includes source, a quick start, a generic AI prompt and JSON rules. The adjacent SHA-256 file lets you check the download.
 
           **Security fix in 1.2.1.** Earlier versions could keep covered text in the search text of the saved copy when newer text, such as a label, sat on top of it. Covered and very pale text is now left out and the review names the affected pages. If you made copies of documents that already had covered text, search them for the covered words or rebuild them from the original.
 
