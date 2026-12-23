@@ -31,7 +31,7 @@ before(async()=>{
   const text=new m.PDFDocument();
   const font=text.addObject({Font:{F:{Type:"Font",Subtype:"Type1",BaseFont:"Helvetica"}}});
   text.insertPage(-1,text.addPage([0,0,400,300],0,font,
-    lines.map((t,i)=>`BT /F 14 Tf 40 ${255-24*i} Td (${t.replace(/[()]/g,"\\$&")}) Tj ET\n`).join("")));
+    lines.map((t,i)=>`BT /F 14 Tf 40 ${255-24*i} Td (${t.replace(/[\\()]/g,"\\$&")}) Tj ET\n`).join("")));
   const page=text.loadPage(0), pix=page.toPixmap(m.Matrix.scale(3,3),m.ColorSpace.DeviceGray,false,false);
   const original={gray:new Uint8Array(pix.getPixels()),width:pix.getWidth(),height:pix.getHeight()};
   const doc=new m.PDFDocument();
