@@ -1,6 +1,7 @@
 import {build} from 'esbuild';
 import {readFileSync as read,writeFileSync as write,mkdirSync} from 'node:fs';
 import {gzipSync} from 'node:zlib';
+import {createHash} from 'node:crypto';
 const text=p=>read(p,'utf8');
 async function bundle(file,format){
   const out=await build({entryPoints:[file],bundle:true,format,platform:'browser',target:'es2022',
@@ -27,6 +28,8 @@ const version=JSON.parse(text("package.json")).version;
 const commit=process.env.VERCEL_GIT_COMMIT_SHA??"";
 if(commit&&!/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(commit))throw new Error("Unexpected commit id");
 const vars={VERSION:version,BUILD:version+(commit&&" ("+commit.slice(0,7)+")"),SOURCE:"https://github.com/aaronkor/redact/tree/"+(commit||"v"+version),ENGINE:Buffer.from(worker,'utf8').toString('base64'),DEMO:read('src/sample.pdf').toString('base64'),CSS:text('src/style.css'),LICENSE:escape(text('node_modules/mupdf/LICENSE')),PROMPT:escape(text('src/prompt.txt')),APP:(await bundle('src/ui.js','iife')).replace(/<\/script/gi,'<\\/script')};
+// The page may run this exact script and no other inline script.
+vars.HASH='sha256-'+createHash('sha256').update(vars.APP,'utf8').digest('base64');
 mkdirSync('dist',{recursive:true});
 const html=text('src/index.html').replace(/%%([A-Z]+)%%/g,(_,k)=>vars[k]);
 write('dist/redact.html',html);

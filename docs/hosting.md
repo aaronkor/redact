@@ -6,7 +6,7 @@ The host still delivers the page, so it can see each visitor's IP address and re
 
 ## Vercel
 
-1. In Vercel, import the GitHub repository. `vercel.json` sets the build, the output folder and the security headers, so keep the detected settings.
+1. In Vercel, import the GitHub repository. `vercel.json` sets the build, the output folder and the security headers, so keep the detected settings. The `Connection-Allowlist` header stops the page from contacting or opening any address except this project on GitHub. It works from Chrome 152. If you host a fork, change its addresses.
 2. Add no environment variables. Leave Web Analytics, Speed Insights and the Vercel Toolbar off.
 3. Deploy, then run the check below against the live address.
 
