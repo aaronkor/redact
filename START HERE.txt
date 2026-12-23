@@ -52,10 +52,10 @@ categories as a starting point. Their presence alone is no reason to remove them
   [ ] Images, signatures, stamps, letterheads, QR codes and barcodes
   [ ] Headers, footers, appendices and facts that identify someone indirectly
 
-USING GEMINI OR ANOTHER AGENT
+USING AN AI ASSISTANT
 
-Open “Agent prompt.txt” or select “Get the Gemini prompt” on the home screen.
-Give the agent just this generic prompt and a category-level instruction.
+Open “Agent prompt.txt” or select “Get the AI prompt” on the home screen.
+Give any AI assistant just this generic prompt and a category-level instruction.
 For example, “Find email addresses and phone numbers. Include placeholders for
 two people.” Never supply your PDF, screenshots, real values or private rules.
 

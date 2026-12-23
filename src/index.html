@@ -12,7 +12,7 @@
 <header>
   <div class="brand"><svg viewBox="0 0 36 36" width="35" height="35" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#143d32"/><path d="M7 10h21M7 17.7h14M7 25.4h19" stroke="#cef482" stroke-width="4.6"/><path d="M24 17.7h5" stroke="white" stroke-width="4.6"/></svg>redact</div>
   <span id="filename"></span>
-  <div class="right"><span class="secure"><i data-i="lock"></i>Runs on this device</span><button id="help" class="plain"><i data-i="info"></i>Guide</button><button class="plain" id="close" hidden><i data-i="close"></i>Close file</button></div>
+  <div class="right"><span class="secure"><i data-i="lock"></i>Runs on this device</span><a class="github" href="https://github.com/aaronkor/redact" target="_blank" rel="noopener noreferrer" aria-label="redact on GitHub"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a><button id="help" class="plain"><i data-i="info"></i>Guide</button><button class="plain" id="close" hidden><i data-i="close"></i>Close file</button></div>
 </header>
 <input type="file" accept="application/pdf,.pdf" id="file" hidden>
 <input type="file" accept="application/json,.json" id="jsonFile" hidden>
@@ -52,7 +52,7 @@
     <div><b>02</b><strong>Check every page</strong><p>Draw over signatures, images and anything the rules miss.</p></div>
     <div><b>03</b><strong>Inspect the copy</strong><p>Check the rebuilt PDF and its search text before saving.</p></div>
   </div>
-  <div id="homefoot"><button class="link" id="agent">Get the Gemini prompt <i data-i="arrow"></i></button><span>Version %%BUILD%% · Open source under AGPL v3 · For current Microsoft Edge and Chrome</span></div>
+  <div id="homefoot"><button class="link" id="agent">Get the AI prompt <i data-i="arrow"></i></button><span>Version %%BUILD%% · Open source under AGPL v3 · For current Microsoft Edge and Chrome</span></div>
 </main>
 <main id="editor" hidden>
   <aside>
@@ -175,8 +175,8 @@
  <div class="actions"><button id="howTo" class="outline">AI prompt</button><button id="apply" class="primary">Use these rules</button></div>
 </dialog>
 <dialog id="promptDialog">
- <div class="row"><h2>Prompt for Gemini or another agent</h2><button class="plain" data-x aria-label="Close"><i data-i="close"></i></button></div>
- <p>Give the agent this generic prompt and the categories to find. Keep real names, files and results out of cloud chats.</p>
+ <div class="row"><h2>Prompt for any AI assistant</h2><button class="plain" data-x aria-label="Close"><i data-i="close"></i></button></div>
+ <p>Give this prompt and the categories to find to an AI assistant, such as ChatGPT, Claude or Gemini. Keep real names, files and results out of cloud chats.</p>
  <textarea id="prompt" rows="13" readonly class="mono">%%PROMPT%%</textarea>
  <div class="actions"><button id="copy" class="primary">Copy prompt</button><button class="outline" data-x>Done</button></div>
 </dialog>
