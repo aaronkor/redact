@@ -81,7 +81,7 @@ function open(buffer) {
   return metadata();
 }
 function metadata(){
-  return pages.map(({w,h,warnings,str,words,uncertain})=>({w,h,warnings,chars:str.trim().length,words,uncertain}));
+  return pages.map(({w,h,warnings,str,words,uncertain,doubts})=>({w,h,warnings,chars:str.trim().length,words,uncertain,doubts}));
 }
 
 let recognize;
@@ -103,6 +103,8 @@ async function scan(indices){
       const warnings=p.warnings.filter(w=>w.includes("annotations"));
       warnings.push(!data.words?"OCR found no words":data.uncertain?
         "OCR · "+data.uncertain+" uncertain words":"OCR · "+data.words+" words");
+      if(data.words&&data.good<=data.words/2)warnings.push("OCR could not read this page well. Mark it by hand");
+      if(data.turn)warnings.push("OCR read this page "+(data.turn===2?"upside down":"sideways"));
       Object.assign(p,data,{ocr:true,warnings});
     }finally{clean([pix,page]);m.emptyStore();}
   }
@@ -384,7 +386,7 @@ async function buildPage(doc,ref,alpha,i,scale,skip) {
     if(!skip && pages[i].ocr){
       // Never copy recognition from under an applied mark. For unmarked
       // pages use the existing recognition of the original visible pixels.
-      data=marks.length?recognize(rgb,W,H,scale):pages[i];
+      data=marks.length?recognize(rgb,W,H,scale,pages[i].turn):pages[i];
     }
     const {text,hidden}=data?layer(data.chars,marks.map(b=>pad(b,0.75,w,h)),w,h,alpha):{text:"",hidden:0};
     // The only pixel stream handed to the new PDF is the already masked RGB buffer.

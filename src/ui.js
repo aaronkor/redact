@@ -124,7 +124,7 @@ function updateOCR(){
   $("ocr").disabled=!all.length;
   write("ocr",scans.length?"Run English OCR":done&&!all.length?"OCR complete":"English OCR");
   write("ocrInfo",scans.length?"Possible scans on "+fmt(scans.length)+". Run OCR before applying text rules.":
-    done?"English OCR applied to "+fmt(done)+". Verify every page.":"Use OCR for text in scanned images.");
+    done?"English OCR applied to "+fmt(done)+". Dotted boxes show words it was unsure of. Verify every page.":"Use OCR for text in scanned images.");
   show("readOcr",pages[index].words!==undefined);
 }
 listen("ocr",()=>{
@@ -222,6 +222,9 @@ function drawBoxes(){
   const source=originalIndex();
   const {w,h,warnings}=pages[source];
   const list=current?.sets[source]||[];
+  if(!final)for(const box of pages[source].doubts||[]){
+    const el=document.createElement("div");el.className="doubt";place(el,box,w,h);boxes.append(el);
+  }
   if(!final)for(const {box,id} of list){
     const el=document.createElement("div");place(el,box,w,h);
     if(id>=0){
