@@ -65,7 +65,7 @@ rule and every page. The app treats JSON as data. There is no agent connection.
 Saving JSON creates a sensitive plaintext file containing all terms and boxes.
 Use a generic profile without private values for future documents, then fill
 in real values locally. Box locations are specific to the document layout.
-Per-page search-text exclusions and the review checklist are session-only.
+JSON does not include search-text exclusions or the review checklist.
 
 WORK THROUGH YOUR PDF
 
@@ -148,5 +148,17 @@ been tested on synthetic data. For an especially sensitive disclosure or one
 subject to formal legal requirements, use your approved process and software.
 The app targets up to 500 pages, 200 MB and fewer than 4 million extracted
 characters. Other size and memory limits can apply. Changes are in memory.
-Closing the file, cancelling a build or refreshing loses unsaved rules.
+Closing the file, cancelling a build or refreshing loses unsaved rules,
+unless you turn on saving.
+
+REMEMBER YOUR WORK (OPTIONAL)
+
+Saving is off at first. “Turn on saving” in the side panel keeps your rules,
+boxes, page choices and kept spots in this browser for the 20 files you used
+last. They are encrypted with your passphrase. A forgotten passphrase cannot
+be recovered. The PDF, its name and OCR results are never saved. To continue,
+unlock the saved work and open the same PDF. Closing the tab locks it.
+“Forget everything” deletes it. The website and the downloaded app keep
+separate saved work.
+
 See source/README.md for technical notes, licensing and reproducible tests.

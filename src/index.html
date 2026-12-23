@@ -47,6 +47,10 @@
     <p id="connection" role="status" hidden>Your browser is offline now, and redact still works.</p></div>
     <nav aria-label="Project links"><a href="%%SOURCE%%" target="_blank" rel="noopener noreferrer">View source on GitHub</a><a id="offlineCopy" href="https://github.com/aaronkor/redact/releases/latest" target="_blank" rel="noopener noreferrer" hidden>Download the offline copy</a></nav>
   </section>
+  <section id="savedHome" aria-label="Saved work" hidden>
+    <div><strong>You have saved work on this device</strong><p id="savedHomeInfo"></p></div>
+    <div class="actions"><button id="unlockHome" class="outline small">Unlock</button><button id="forgetHome" class="link">Forget everything</button></div>
+  </section>
   <div class="how">
     <div><b>01</b><strong>Set your rules</strong><p>Enter phrases here or import JSON from an AI agent.</p></div>
     <div><b>02</b><strong>Check every page</strong><p>Draw over signatures, images and anything the rules miss.</p></div>
@@ -68,6 +72,7 @@
     </div>
     <div class="group">
     <div class="row"><h2>Redaction rules</h2><button id="json" class="outline small"><i data-i="code"></i>JSON</button></div>
+    <div class="hint" id="restored" role="status" hidden></div>
     <p class="hint" id="summary"></p>
     <div class="row"><button class="outline small" id="ocr">English OCR</button><button class="link" id="readOcr" hidden>Check OCR text</button></div>
     <div class="hint" id="ocrInfo"></div>
@@ -100,6 +105,12 @@
       <button id="flagged" class="go">Pages to check <span></span><i data-i="next"></i></button>
       <div class="hint" id="scanInfo"></div>
       <label class="tick"><input type="checkbox" id="skip">Omit search text on this page</label>
+    </div>
+    <div class="group" id="savedGroup" hidden>
+      <div class="label">Remember my work</div>
+      <p class="hint" id="savedInfo" role="status"></p>
+      <div class="alert" id="savedError" hidden></div>
+      <div class="row"><button id="remember" class="outline small">Turn on saving</button><button id="unlock" class="outline small">Unlock</button><button id="lock" class="outline small">Lock</button><button id="forget" class="link">Forget everything</button></div>
     </div>
     <div id="planError" class="alert" hidden></div>
    </section>
@@ -177,7 +188,7 @@
  <textarea maxlength="1000000" id="source" class="mono" rows="12" aria-label="Rules JSON" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
  <div id="jsonError" class="alert" hidden></div>
  <div class="row"><button class="link" id="load">Load JSON file</button><button class="link" id="export">Save JSON locally</button></div>
- <p class="hint">JSON includes terms and boxes. Detected spots you kept visible, page selection and search settings stay in this session. Only share the generic prompt.</p>
+ <p class="hint">JSON includes terms and boxes. Detected spots you kept visible, page selection and search settings are not included. Only share the generic prompt.</p>
  <div class="actions"><button id="howTo" class="outline">AI prompt</button><button id="apply" class="primary">Use these rules</button></div>
 </dialog>
 <dialog id="promptDialog">
@@ -202,7 +213,9 @@
 <dialog id="guide">
  <div class="row"><h2>Using redact</h2><button class="plain" data-x aria-label="Close"><i data-i="close"></i></button></div>
  <h3>Keep your work private</h3>
- <p>Use a non-synced local folder and an approved browser profile with extensions, enhanced spellcheck, translation, sync and cloud assistants off. Disconnect from the network for stronger isolation. The app sends nothing to a server and keeps no persistent storage. If you opened it from a website, that site delivers the page and can see your IP address, but never your PDF. For highly sensitive files, use the downloaded copy. Your browser or operating system can keep traces.</p>
+ <p>Use a non-synced local folder and an approved browser profile with extensions, enhanced spellcheck, translation, sync and cloud assistants off. Disconnect from the network for stronger isolation. The app sends nothing to a server. It stores nothing after you close the file unless you turn on saving. If you opened it from a website, that site delivers the page and can see your IP address, but never your PDF. For highly sensitive files, use the downloaded copy. Your browser or operating system can keep traces.</p>
+ <h3>Remember your work</h3>
+ <p>Choose Turn on saving to keep your rules, boxes, page choices and kept spots for the 20 files you used last. Everything is encrypted with your passphrase in this browser. The PDF and its name are never saved. Unlock the saved work and open the same PDF to continue. OCR results are not saved. Closing the tab locks the saved work, and Forget everything deletes it. Anyone who can use this browser can see that saved work exists and can try passphrases, so choose a long one. Clearing browser data removes it too.</p>
  <h3>Choose pages to include</h3>
  <p>Keep all pages or choose Custom and enter original PDF page numbers such as 1, 3-5, 9. The copy includes each selected page once in original order. You can run English OCR on just the selected pages. The editor still shows the full original. Review and search cover only the new copy.</p>
  <h3>Decide what to remove</h3>
@@ -218,7 +231,21 @@
 </dialog>
 <dialog id="busy"><h2 id="progressLabel">Reading the PDF</h2><p id="progressCount"></p><progress id="progress"></progress><div class="actions"><button id="cancel" class="outline">Cancel and close file</button></div></dialog>
 <dialog id="errorDialog"><h2>Couldn’t complete this step</h2><p id="message"></p><button data-x class="primary">Close</button></dialog>
-<dialog id="closeDialog"><h2>Close this file?</h2><p>Unsaved rules, drawn boxes and any review copy will be lost.</p><div class="actions"><button class="outline" data-x>Keep working</button><button id="discard" class="primary">Close file</button></div></dialog>
+<dialog id="vaultDialog">
+ <div class="row"><h2 id="vaultTitle"></h2><button class="plain" data-x aria-label="Close"><i data-i="close"></i></button></div>
+ <div id="vaultNew">
+  <p>redact can save your rules, boxes and page choices for each file, so you can continue later in this browser. It never saves the PDF or its name.</p>
+  <p>Everything is encrypted with your passphrase and nothing is sent anywhere. Use several unrelated words. <strong>A forgotten passphrase cannot be recovered</strong>, and the saved work is then lost.</p>
+ </div>
+ <label class="label" for="passphrase">Passphrase</label>
+ <input id="passphrase" type="password" autocomplete="off">
+ <div id="vaultRepeat"><label class="label" for="passphrase2">Repeat the passphrase</label>
+ <input id="passphrase2" type="password" autocomplete="off"></div>
+ <div class="alert" id="vaultError" role="alert" hidden></div>
+ <div class="actions"><button class="outline" data-x>Cancel</button><button id="vaultStart" class="primary"></button></div>
+</dialog>
+<dialog id="forgetDialog"><h2>Forget everything?</h2><p>This deletes the saved work on every file from this browser. It cannot be undone. Your PDFs and an open file stay as they are.</p><div class="actions"><button class="outline" data-x>Keep it</button><button id="forgetAll" class="primary">Forget everything</button></div></dialog>
+<dialog id="closeDialog"><h2>Close this file?</h2><p id="closeInfo"></p><div class="actions"><button class="outline" data-x>Keep working</button><button id="discard" class="primary">Close file</button></div></dialog>
 <script id="demoData" type="application/octet-stream">%%DEMO%%</script>
 <script id="engine" type="application/octet-stream">%%ENGINE%%</script>
 <script>%%APP%%</script>

@@ -1,6 +1,6 @@
 {
   "name": "redact",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "private": true,
   "description": "Offline PDF redaction with reusable JSON rules and searchable output",
   "license": "AGPL-3.0-or-later",
@@ -10,7 +10,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test --experimental-test-coverage --test-coverage-include=src/rules.js --test-coverage-include=src/worker.js --test-coverage-include=src/ocr.js --test-coverage-lines=95 --test-coverage-functions=90 --test-coverage-branches=80 tests/rules.test.mjs tests/worker.test.mjs tests/visibility.test.mjs tests/wrapped.test.mjs tests/kept.test.mjs tests/ocr.test.mjs",
+    "test": "node --test --experimental-test-coverage --test-coverage-include=src/rules.js --test-coverage-include=src/worker.js --test-coverage-include=src/ocr.js --test-coverage-include=src/vault.js --test-coverage-lines=95 --test-coverage-functions=90 --test-coverage-branches=80 tests/rules.test.mjs tests/worker.test.mjs tests/visibility.test.mjs tests/wrapped.test.mjs tests/kept.test.mjs tests/vault.test.mjs tests/ocr.test.mjs",
     "package": "npm run build && python scripts/package_release.py"
   },
   "dependencies": {
