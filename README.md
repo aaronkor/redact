@@ -25,6 +25,10 @@ Open your file, select **Run English OCR**, choose which pages to recognise and 
 
 Use printed English pages. OCR corrects uneven light and pages scanned sideways or upside down, and dotted boxes show words it was unsure of. Blur, low resolution, handwriting, tables and unusual layouts can produce incorrect words and coordinates. Large scans may need several minutes or exceed browser memory. Keep the tab open until you finish reviewing and saving. The OCR engine requires WebAssembly SIMD support.
 
+## Keep something a rule found
+
+Click a detected mark to keep that one spot visible. It gets a dashed outline, and other matches of the same text stay marked. The side panel counts what you kept, you confirm the list before building, and the final check allows only those spots. Click the spot again to redact it.
+
 ## What it preserves
 
 The app writes redactions into losslessly compressed page images and builds a new searchable text layer from eligible unmarked words. It checks the marked pixels in the output and searches the reconstructed text for outstanding rule matches. This preserves the visible layout of ordinary documents. Text selection, search coverage and print sharpness can change. Original links, bookmarks, annotations, attachments, tags and signatures do not carry over.

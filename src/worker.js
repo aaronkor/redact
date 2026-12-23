@@ -2,9 +2,9 @@
 import * as m from "mupdf";
 import {createRecognizer} from "./ocr.js";
 import fontData from "./font.js";
-import {checkRules,compact,findMatches,pageIndices} from "./rules.js";
+import {checkRules,compact,findMatches,merge,pageIndices} from "./rules.js";
 
-let source, pages=[], result, planned, current, outputText=[];
+let source, pages=[], result, planned, kept, current, outputText=[];
 const RGB=m.ColorSpace.DeviceRGB, ID=m.Matrix.identity;
 m.setLog({error(){},warning(){}});
 class Stop extends Error {}
@@ -87,7 +87,7 @@ function metadata(){
 let recognize;
 async function scan(indices){
   guard(indices.length && indices.every(i=>Number.isInteger(i)&&pages[i]&&!pages[i].ocr),"Select pages that have not been scanned yet.");
-  clearOutput();planned=null;current=null;
+  clearOutput();planned=null;kept=null;current=null;
   status("Loading English OCR",1,indices.length);
   recognize ??= await createRecognizer(...await self.ocrAssets());
   let total=pages.reduce((n,p)=>n+p.str.length,0);
@@ -110,43 +110,57 @@ async function scan(indices){
   }
   return metadata();
 }
-function plan(rules){
-  clearOutput(); planned=null; current=null;
+// Overlapping matches form one spot, which a user can keep visible. A choice
+// only applies while the same text is still one spot at the same position.
+function plan({keep=[],...rules}){
+  clearOutput(); planned=null; kept=null; current=null;
   checkRules(rules,pages.length);
   const counts={email:0,phone:0,long_number:0};
   const terms=rules.terms.map(()=>0);
   let total=0;
-  const termPages=[];
+  const termPages=[], spots=[];
   const sets=pages.map(({w,h,str,chars},idx)=>{
     const hits=new Set(), wrapped=pages[idx].wrapped=new Set();
-    const boxes=new Map();
-    function add(box,id=-1){
-      guard(valid(box),"A mark has invalid bounds on page "+(idx+1)+". Adjust the rule or mark it manually.");
-      const key=box.join(",")+(id<0?"":"/"+id);
-      boxes.set(key,{box,id});
-      guard(boxes.size<5000,"Too many marks on one page. Narrow your rules.");
+    const boxes=[], ranges=[], limit="Too many marks on one page. Narrow your rules.";
+    const checkBox=box=>guard(valid(box),"A mark has invalid bounds on page "+(idx+1)+". Adjust the rule or mark it manually.");
+    function add(mark){
+      checkBox(mark.box);
+      boxes.push(mark);
+      guard(boxes.length<5000,limit);
     }
     findMatches(str,rules,(start,end,kind)=>{
       if(typeof kind==="number"){terms[kind]++;hits.add(kind);}
       else{counts[kind]++;wrapped.add(compact(str.slice(start,end)));}
+      // Recognised words have one box for all their letters.
+      const box=chars[start]?.box, final=chars[end-1]?.box;
+      while(box&&chars[start-1]?.box===box)start--;
+      while(final&&chars[end]?.box===final)end++;
+      ranges.push([start,end]);
+      guard(ranges.length<20000,limit);
+    });
+    spots.push(merge(ranges).map(([start,end],spot)=>{
+      const text=str.slice(start,end), found=[];
       let part=null, last, gap=1.5;
-      const emit=()=>{if(part)add(pad(part,gap,w,h));};
+      const emit=()=>{if(part)found.push(pad(part,gap,w,h));};
       for(let i=start;i<end;i++){
         const ch=chars[i]; if(!ch||/\s/u.test(ch.c)) continue;
         if(ch.line!==last){emit();part=null;last=ch.line;gap=1.5;}
         part=union(part,ch.box);gap=Math.max(gap,0.09*ch.size,pages[idx].ocr?2:0);
       }
       emit();
-    });
+      const visible=keep.some(k=>k.page===idx+1&&k.start===start&&k.end===end&&k.text===text);
+      found.forEach(box=>visible?checkBox(box):add({box,id:-1,spot}));
+      return {start,end,text,boxes:found,kept:visible};
+    }));
     rules.areas.forEach(({page,box},id)=>{
-      if(page==="all"||page===idx+1)add(box.map((v,j)=>v*(j%2?h:w)),id);
+      if(page==="all"||page===idx+1)add({box:box.map((v,j)=>v*(j%2?h:w)),id});
     });
-    total+=boxes.size;guard(total<=50000,"Narrow your rules to fewer than 50,000 marks.");
+    total+=boxes.length;guard(total<=50000,"Narrow your rules to fewer than 50,000 marks.");
     termPages.push([...hits]);
-    return Array.from(boxes.values());
+    return boxes;
   });
-  current=rules;planned=sets;
-  return {sets,terms,counts,total,termPages};
+  current=rules;planned=sets;kept=spots.map(list=>list.filter(s=>s.kept));
+  return {sets,spots,terms,counts,total,termPages};
 }
 function render({index,scale,final}){
   const page=(final?result:source).loadPage(index);
@@ -312,11 +326,21 @@ function code(c,alphabet){
   guard(alphabet.size<65535,"Too many distinct text characters.");
   return hex4(alphabet.get(c));
 }
+// Recognise the glyphs of the spots that the user keeps visible. A masked OCR
+// page is read again, so its words are compared by position only.
+function keptGlyphs(i){
+  const {chars,ocr}=pages[i];
+  const glyphs=kept[i].flatMap(({start,end})=>chars.slice(start,end).filter(g=>g&&/\S/u.test(g.c)));
+  return ({c,box})=>{
+    const x=(box[0]+box[2])/2,y=(box[1]+box[3])/2,d=ocr?2:0.1;
+    return glyphs.some(g=>(ocr||g.c===c)&&x>=g.box[0]-d&&x<=g.box[2]+d&&y>=g.box[1]-d&&y<=g.box[3]+d);
+  };
+}
 // Rebuild a word only when every glyph is outside all approved rectangles.
 // Each word has an independent text matrix so gaps never require dummy text.
-function layer(chars,marks,w,h,alphabet){
+function layer(chars,marks,w,h,alphabet,isKept){
   let words=[],word=[],last=-1;
-  const kept=[],hidden=[];
+  const shown=[],hidden=[],allowed=[];
   function flush(){
     if(!word.length)return;
     const group=word;word=[];
@@ -334,7 +358,9 @@ function layer(chars,marks,w,h,alphabet){
     if(!a.every(Number.isFinite))return;
     const str=group.map(c=>code(c.c,alphabet)).join("");
     words.push(a.map(num).join(" ")+" Tm <"+str+"> Tj");
-    kept.push(item);
+    shown.push(item);
+    // The rebuilt word has evenly spaced letters. Note where the kept ones land.
+    group.forEach((g,n)=>{if(isKept(g))allowed.push({c:g.c,x:x+n*dx*advance,y:y+n*dy*advance,near:0.2*advance});});
   }
   for(const ch of chars){
     if(!ch||/[\s\p{Cc}\p{Cf}\uFFFD]/u.test(ch.c)){flush();continue;}
@@ -344,8 +370,8 @@ function layer(chars,marks,w,h,alphabet){
   }
   flush();
   // Bold effects paint the same word twice. The covered copy reveals nothing new.
-  const lost=hidden.filter(a=>!kept.some(b=>a.text===b.text&&Math.hypot(a.x-b.x,a.y-b.y)<0.2*a.size));
-  return {text:words.length?"BT /F 1 Tf 3 Tr\n"+words.join("\n")+"\nET\n":"",hidden:lost.length};
+  const lost=hidden.filter(a=>!shown.some(b=>a.text===b.text&&Math.hypot(a.x-b.x,a.y-b.y)<0.2*a.size));
+  return {text:words.length?"BT /F 1 Tf 3 Tr\n"+words.join("\n")+"\nET\n":"",hidden:lost.length,allowed};
 }
 function installFont(doc,ref,alpha){
   let entries=[],gids=new Uint8Array((alpha.size+1)*2);
@@ -388,7 +414,7 @@ async function buildPage(doc,ref,alpha,i,scale,skip) {
       // pages use the existing recognition of the original visible pixels.
       data=marks.length?recognize(rgb,W,H,scale,pages[i].turn):pages[i];
     }
-    const {text,hidden}=data?layer(data.chars,marks.map(b=>pad(b,0.75,w,h)),w,h,alpha):{text:"",hidden:0};
+    const {text,hidden,allowed}=data?layer(data.chars,marks.map(b=>pad(b,0.75,w,h)),w,h,alpha,keptGlyphs(i)):{text:"",hidden:0,allowed:[]};
     // The only pixel stream handed to the new PDF is the already masked RGB buffer.
     const compressed=await new Response(new Blob([rgb]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer();
     const im=doc.addRawStream(new Uint8Array(compressed),{Type:"XObject",Subtype:"Image",Width:W,Height:H,
@@ -399,16 +425,17 @@ async function buildPage(doc,ref,alpha,i,scale,skip) {
     const pageObj=doc.addPage([0,0,w,h],0,resources,content);
     doc.insertPage(-1,pageObj);
     clean([pageObj,im]);
-    return {rects,W,H,hasText:!!text,hidden};
+    return {rects,W,H,hasText:!!text,hidden,allowed};
   } finally {clean([pix,list,page]);}
 }
-async function build({dpi,omit,range=null,allowUnmarked=false}){
+async function build({dpi,omit,range=null,allowUnmarked=false,allowKept=0}){
   clearOutput();
   let selected;
   try{selected=pageIndices(range,pages.length);}
   catch(err){throw new Stop(err.message);}
   guard(current && (selected.some(i=>planned[i].length)||(range!==null&&allowUnmarked===true)),
     "Add a mark or confirm that the selected pages need no redactions.");
+  guard(selected.reduce((n,i)=>n+kept[i].length,0)===allowKept,"Confirm the detected text that stays visible.");
   guard([144,216].includes(dpi),"Invalid resolution.");
   const doc=new m.PDFDocument(),font=doc.createObject(),alpha=new Map(),checks=[];
   let bytes;
@@ -430,16 +457,22 @@ async function build({dpi,omit,range=null,allowUnmarked=false}){
     for(const [i,original] of selected.entries()){
       status("Checking pixels and text",i+1,selected.length);
       const page=check.loadPage(i);
-      const {rects,W,H,hasText}=checks[i];
+      const {rects,W,H,hasText,allowed}=checks[i];
       const stream=page.getObject().get("Resources","XObject","P").readStream();
       guard(stream.length===W*H*3,"The page image could not be checked.");
       maskPixels(stream.asUint8Array(),W,H,rects,true);
       const t=page.toStructuredText("ignore-actualtext");
       const str=t.asText();
+      // Only the exact letters that the user kept may still match a rule.
+      const output=allowed.length?extract(page):null;
       clean([t,stream,page]);
       // The rebuilt text has blank lines between lines. Close them to find wrapped values.
       const joined=str.replace(/\n{2,}/gu,"\n");
+      guard(!output||output.str.trim()===joined.trim(),"The text check failed on original page "+(original+1)+".");
+      const shift=output?output.str.search(/\S/u)-joined.search(/\S/u):0;
+      const isAllowed=ch=>!ch||!ch.c.trim()||allowed.some(a=>a.c===ch.c&&Math.hypot(a.x-ch.origin[0],a.y-ch.origin[1])<a.near);
       findMatches(joined,current,(start,end,kind)=>{
+        if(output&&output.chars.slice(start+shift,end+shift).every(isAllowed))return;
         // Removed lines bring other lines together. Two numbers that only meet here
         // are not one number, unless the original page has the same match.
         const text=joined.slice(start,end);

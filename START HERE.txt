@@ -104,7 +104,10 @@ WORK THROUGH YOUR PDF
    Even pages with no warnings need review. Draw slightly beyond all edges of
    signatures, images and missed text. Click a manual box to remove it.
    “Draw on every page” repeats the next boxes until you turn it off.
-   To remove an automatic mark, refine its rule or replace it with manual boxes.
+   Click a detected mark to keep that one spot visible. It gets a dashed
+   outline. Click it again to redact it. Other matches of the same text stay
+   marked. The side panel counts the spots you kept, and you confirm the list
+   before building. To remove many marks, refine the rule instead.
 
 3. Preview the marks. OCR can miss names and digits, especially on blurred,
    faint or handwritten pages. Check all pages manually. If an existing cover,

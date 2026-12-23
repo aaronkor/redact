@@ -84,9 +84,14 @@
       <label class="tick"><input type="checkbox" id="phone">Phone-like numbers <span id="nphone"></span></label>
       <label class="tick"><input type="checkbox" id="long_number">Long numbers (8+ digits) <span id="nlong_number"></span></label>
     </div>
+    <div class="group alert" id="keptGroup" role="status" hidden>
+      <div class="row"><div class="label">Kept visible</div><button id="coverAll" class="link">Redact all again</button></div>
+      <p id="keptInfo"></p>
+      <button id="kept" class="go">Pages with kept text <span></span><i data-i="next"></i></button>
+    </div>
     <div class="group">
       <div class="row"><div class="label">Manual areas <span id="narea"></span></div><button id="undo" class="link"><i data-i="undo"></i>Undo last</button></div>
-      <p class="hint">Drag on the page to mark an area. Click a drawn box to remove it.</p>
+      <p class="hint">Drag on the page to mark an area. Click a drawn box to remove it. Click a detected mark to keep that one spot visible.</p>
       <label class="tick"><input id="repeat" type="checkbox">Draw on every page</label>
     </div>
     <div class="group">
@@ -103,6 +108,7 @@
     <h2>Check your copy</h2>
     <p id="resultInfo"></p>
     <p id="checkSummary" class="hint"></p>
+    <div class="alert" id="keptReview" hidden></div>
     <div class="alert" id="noText" hidden></div>
     <div class="group">
       <div class="row"><span class="label" id="reviewStatus"></span><button class="link" id="unreviewed">Next unchecked<i data-i="next"></i></button></div>
@@ -171,7 +177,7 @@
  <textarea maxlength="1000000" id="source" class="mono" rows="12" aria-label="Rules JSON" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
  <div id="jsonError" class="alert" hidden></div>
  <div class="row"><button class="link" id="load">Load JSON file</button><button class="link" id="export">Save JSON locally</button></div>
- <p class="hint">JSON includes terms and boxes. Page selection and search settings stay in this session. Only share the generic prompt.</p>
+ <p class="hint">JSON includes terms and boxes. Detected spots you kept visible, page selection and search settings stay in this session. Only share the generic prompt.</p>
  <div class="actions"><button id="howTo" class="outline">AI prompt</button><button id="apply" class="primary">Use these rules</button></div>
 </dialog>
 <dialog id="promptDialog">
@@ -186,6 +192,8 @@
  <p>The new file will contain rebuilt page images and searchable words where possible. Words touching marks can lose searchability. Forms, links, bookmarks, annotations and accessibility tags won’t carry over.</p>
  <p>Check the result before saving. On marked OCR pages, the app reads the blacked-out image again to build searchable text. Check for recognition errors.</p>
  <p class="alert" id="confirmNote" hidden></p>
+ <div class="alert" id="keptNotice" hidden><strong id="keptTotal"></strong><ul id="keptList" tabindex="0" aria-label="Text that stays readable"></ul>
+ <label class="tick"><input type="checkbox" id="allowKept">I want this text to stay readable.</label></div>
  <label id="unmarkedNotice" class="tick alert" hidden><input type="checkbox" id="allowUnmarked">I want these pages without any redactions.</label>
  <label class="label" for="dpi">Page resolution</label>
  <select id="dpi"><option value="216">216 dpi · sharper text</option><option value="144">144 dpi · smaller file</option></select>
@@ -198,7 +206,7 @@
  <h3>Choose pages to include</h3>
  <p>Keep all pages or choose Custom and enter original PDF page numbers such as 1, 3-5, 9. The copy includes each selected page once in original order. You can run English OCR on just the selected pages. The editor still shows the full original. Review and search cover only the new copy.</p>
  <h3>Decide what to remove</h3>
- <p>Check what the recipient is allowed to see. Review names, contact details, references, signatures, images, headers and footers. Rules are suggestions. Variants, broken text, images and scans can escape matching. For scanned pages, run English OCR first. Inspect uncertain or missing words and mark them manually. Use the arrows to visit every page.</p>
+ <p>Check what the recipient is allowed to see. Review names, contact details, references, signatures, images, headers and footers. Rules are suggestions. Variants, broken text, images and scans can escape matching. For scanned pages, run English OCR first. Inspect uncertain or missing words and mark them manually. If a rule finds something that should stay, click its mark. Only that spot stays visible, with a dashed outline, and you confirm the list before building. Click it again to redact it. Use the arrows to visit every page.</p>
  <h3>Use rules again</h3>
  <p>Enter terms locally or choose JSON to replace all rules from a file. Edit any placeholder names before building. Save JSON only in a protected location. Box coordinates depend on the document layout.</p>
  <button class="link" id="guidePrompt">Get the AI prompt <i data-i="arrow"></i></button>

@@ -129,7 +129,7 @@ function* acrossLines(kind,text){
   }
 }
 // Report each stretch of text once, however many ways it matched.
-function merge(ranges){
+export function merge(ranges){
   const out=[];
   for(const [a,b] of ranges.sort((x,y)=>x[0]-y[0]||y[1]-x[1])){
     if(out.length&&a<out.at(-1)[1])out.at(-1)[1]=Math.max(out.at(-1)[1],b);
