@@ -80,3 +80,14 @@ test("evenly lit pages skip the lighting step",()=>{
   const {gray}=evenLighting(page(300,200,x=>250-x*0.7),3);
   assert.ok(Math.min(...gray)>=0&&gray.length===60000);
 });
+
+test("one recognised spot can stay readable while the rest is removed",async()=>{
+  const rules={...emptyRules(),patterns:["phone"],terms:["Casey Reed"]};
+  const plan=await call("plan",rules);
+  const keep=[0,1].map(i=>{const {start,end,text}=plan.spots[i][0];return {page:i+1,start,end,text};});
+  await call("plan",{...rules,keep});
+  await call("build",{dpi:216,omit:[],allowKept:2});
+  assert.deepEqual(await call("search","Casey Reed called"),[1,2]);
+  assert.deepEqual(await call("search","Casey Reed will"),[]);
+  assert.deepEqual(await call("search","555"),[]);
+});

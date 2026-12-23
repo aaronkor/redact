@@ -141,6 +141,31 @@ def run():
         wait(p,'#summary:has-text("10 marks")')
         close_file(p)
         assert p.input_value("#terms")=="" and not p.inner_text("#layer")
+        # Keep one detected spot, confirm it, and find it again in the review.
+        open_doc(p)
+        before=p.locator('#boxes div[data-spot]').count()
+        p.locator('#boxes div[data-spot]').first.click()
+        wait(p,'#boxes .kept')
+        assert p.locator('#boxes .kept').count()==1 and p.locator('#boxes div[data-spot]').count()==before
+        assert p.inner_text('#keptInfo').startswith("1 detected spot ")
+        snap(p,'kept')
+        p.click('#prepare')
+        assert p.locator('#keptList li').count()==1 and p.inner_text('#keptList li').startswith("Page 1: ")
+        kept=p.inner_text('#keptList li')[8:]
+        snap(p,'kept-confirm')
+        assert not p.is_enabled('#build')
+        p.check('#allowKept');p.click('#build')
+        wait(p,"#finalPanel:visible");wait(p,"#sheet:visible")
+        assert p.inner_text('#keptReview')=="You kept 1 detected spot readable on page 1."
+        assert kept in p.inner_text('#layer')
+        snap(p,'kept-review')
+        p.click('#back');wait(p,'#boxes .kept')
+        p.click('#boxes .kept');p.wait_for_selector('#keptGroup',state='hidden')
+        assert p.locator('#boxes .kept').count()==0
+        p.locator('#boxes div[data-spot]').first.click();wait(p,'#boxes .kept')
+        p.click('#coverAll');p.wait_for_selector('#keptGroup',state='hidden')
+        close_file(p)
+        assert not p.locator('#keptList li').count()
         open_doc(p,"edge")
         assert not p.is_enabled("#prepare")
         assert "Invisible text" in p.inner_text("#warning")

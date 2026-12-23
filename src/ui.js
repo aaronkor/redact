@@ -19,7 +19,7 @@ const range=()=>$("pageMode").value==="custom"?$("pageRange").value:null;
 // Navigation uses copy positions in review. Marks and OCR always use original indices.
 const originalIndex=()=>final?output[index]:index;
 const pageCount=()=>final?output.length:pages.length;
-let engine, seq=0, callbacks=new Map(), pages=[], index=0, zoom=0, current=null, areas=[], omitted=new Set(), fileBytes, matches=[];
+let engine, seq=0, callbacks=new Map(), pages=[], index=0, zoom=0, current=null, areas=[], keep=[], omitted=new Set(), fileBytes, matches=[];
 let final=false, preview=false, viewID=0, planID=0, debounce, drag, ready=false, pageURL, width=0;
 const show=(id,yes=true)=>$(id).hidden=!yes;
 const write=(id,s)=>$(id).textContent=s;
@@ -29,6 +29,9 @@ const pop=id=>$(id).showModal();
 const toBytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const fmt=n=>n===1?"1 page":n+" pages";
 const flags=()=>pages.flatMap((p,i)=>p.warnings.length?[i]:[]);
+const keptOn=i=>current?.spots[i].filter(s=>s.kept)||[];
+const keptPages=()=>current?.spots.flatMap((_,i)=>keptOn(i).length?[i]:[])||[];
+const spotCount=n=>n+(n===1?" detected spot":" detected spots");
 const marked=()=>current?.sets.flatMap((a,i)=>a.length?[i]:[])||[];
 function fatal(msg){
   $("busy").close();write("message",msg);if(!$("errorDialog").open)pop("errorDialog");
@@ -36,9 +39,10 @@ function fatal(msg){
 function closeFile(){
   if(engine)engine.terminate();
   engine=null;callbacks.clear(); clearTimeout(debounce);viewID++;planID++;
-  pages=[];areas=[];omitted.clear();index=0;zoom=0;final=false;preview=false;fileBytes=null;current=null;ready=false;drag=null;matches=[];
+  pages=[];areas=[];keep=[];omitted.clear();index=0;zoom=0;final=false;preview=false;fileBytes=null;current=null;ready=false;drag=null;matches=[];
   selection=[];output=[];hidden=[];checked.clear();$("pageMode").value="all";$("pageRange").value="";
-  for(const id of ["rangeStatus","included","totals","confirmNote","found","resultInfo","checkSummary"])write(id,"");
+  for(const id of ["rangeStatus","included","totals","confirmNote","found","resultInfo","checkSummary","keptTotal","keptReview","keptInfo"])write(id,"");
+  $("keptList").replaceChildren();
   $("paper").removeAttribute("src");$("boxes").replaceChildren();
   if(pageURL)URL.revokeObjectURL(pageURL);
   for(const id of ["file","terms","test","source","jsonFile"])$(id).value="";
@@ -143,6 +147,7 @@ listen("startOcr",async()=>{
   progress("Starting English OCR");
   try{
     pages=await call("scan",targets);
+    keep=keep.filter(k=>!targets.includes(k.page-1));
     $("busy").close();
     setPreview(false);updateOCR();refresh();await drawPage(true);
   }catch(err){
@@ -174,7 +179,7 @@ function getRules(){
     patterns:kinds.filter(k=>$(k).checked),areas},pages.length);
 }
 function setRules(rules){
-  areas=rules.areas;
+  areas=rules.areas;keep=[];
   $("terms").value=rules.terms.join("\n");
   for(const k of kinds)$(k).checked=rules.patterns.includes(k);
   $("repeat").checked=false;
@@ -189,7 +194,7 @@ function refresh(wait=0){
   $("boxes").replaceChildren();
   debounce=setTimeout(async()=>{
     try{
-      const rules=getRules(), data=await call("plan",rules);
+      const rules=getRules(), data=await call("plan",{...rules,keep});
       if(token!==planID)return;
       current=data;
       write("summary",data.total?(data.total+(data.total===1?" mark on ":" marks on ")+marked().length+" of "+fmt(pages.length)+" in the original."):"Add rules, draw on the page or choose Custom to extract pages.");
@@ -201,6 +206,10 @@ function refresh(wait=0){
       write("narea","("+areas.length+")"); $("undo").disabled=!areas.length;
       $("marked").querySelector("span").textContent=marked().length;
       $("marked").disabled=!data.total;
+      const count=pages.reduce((n,_,i)=>n+keptOn(i).length,0);
+      show("keptGroup",!!count);
+      write("keptInfo",count?spotCount(count)+" will stay readable in the copy.":"");
+      $("kept").querySelector("span").textContent=keptPages().length;
       current.placeholder=placeholder;
       updatePrepare();
       drawBoxes();
@@ -225,18 +234,27 @@ function drawBoxes(){
   if(!final)for(const box of pages[source].doubts||[]){
     const el=document.createElement("div");el.className="doubt";place(el,box,w,h);boxes.append(el);
   }
-  if(!final)for(const {box,id} of list){
+  // Kept spots go below the marks, so a mark in the same place stays on top.
+  if(!final&&current)current.spots[source].forEach((s,n)=>{
+    if(s.kept)for(const box of s.boxes){
+      const el=document.createElement("div");place(el,box,w,h);
+      el.className="kept";el.title="Kept visible. Click to redact it again";el.dataset.spot=String(n);
+      boxes.append(el);
+    }
+  });
+  if(!final)for(const {box,id,spot} of list){
     const el=document.createElement("div");place(el,box,w,h);
     if(id>=0){
       el.className="manual";el.title=areas[id].page==="all"?"Remove from every page":"Remove this box";
       el.dataset.id=String(id);
-    }
+    }else{el.title="Detected. Click to keep this spot visible";el.dataset.spot=String(spot);}
     boxes.append(el);
   }
+  const shown=final?0:keptOn(source).length;
   const tip=final?"Review the image and the search text for this page.":preview?"Preview only. Switch to Marks to draw.":"Drag to mark an area.";
   const label=range()===null?"":final?"  ·  Original page "+(source+1):
     !selection.length?"  ·  Check page selection":selection.includes(source)?"  ·  Included":"  ·  Excluded";
-  write("status","Page "+(index+1)+label+"  ·  "+list.length+(list.length===1?" mark":" marks")+"  ·  "+tip);
+  write("status","Page "+(index+1)+label+"  ·  "+list.length+(list.length===1?" mark":" marks")+(shown?"  ·  "+shown+" kept visible":"")+"  ·  "+tip);
   $("skip").checked=omitted.has(source);
   show("readOcr",!final && pages[source].words!==undefined);
   if(final)reviewState();
@@ -301,11 +319,15 @@ function rect(e){
   const [x,y]=point(e),[a,b]=drag.start;
   return [Math.min(x,a),Math.min(y,b),Math.max(x,a),Math.max(y,b)];
 }
+function toggleSpot({start,end,text,kept}){
+  keep=keep.filter(k=>k.page!==index+1||k.start!==start||k.end!==end);
+  if(!kept)keep.push({page:index+1,start,end,text});
+}
 $("boxes").onpointerdown=e=>{
   if(e.button!==0||preview||final||!ready||!current||drag)return;
-  const target=e.target.dataset.id;
+  const {id:target,spot}=e.target.dataset;
   const el=document.createElement("div");el.className="manual";el.style.pointerEvents="none";
-  drag={start:point(e),el,target};
+  drag={start:point(e),el,target,spot};
   $("boxes").setPointerCapture(e.pointerId);
   $("boxes").append(el);
 };
@@ -313,13 +335,14 @@ $("boxes").onpointermove=e=>{if(drag)place(drag.el,rect(e));};
 $("boxes").onpointercancel=()=>{drag?.el.remove();drag=null;};
 $("boxes").onpointerup=e=>{
   if(!drag)return;
-  const box=rect(e),{el,target}=drag;el.remove();drag=null;
+  const box=rect(e),{el,target,spot}=drag;el.remove();drag=null;
   if((box[2]-box[0])*width>3&&(box[3]-box[1])*$("sheet").clientHeight>3){
     areas.push({page:$("repeat").checked?"all":index+1,box});
   }else if(target!==undefined){
     if(areas[target].page==="all"&&!confirm("Remove this box from every page?"))return;
     areas.splice(Number(target),1);
-  }else return;
+  }else if(spot!==undefined)toggleSpot(current.spots[index][spot]);
+  else return;
   refresh();
 };
 function download(data,type,name){
@@ -394,7 +417,9 @@ document.ondrop=e=>{
 $("terms").oninput=()=>refresh(260);
 for(const k of kinds)$(k).onchange=()=>refresh();
 listen("undo",()=>{areas.pop();refresh();});
-listen("marked",()=>jump(marked()));listen("flagged",()=>jump(flags()));
+listen("marked",()=>jump(marked()));listen("kept",()=>jump(keptPages()));
+listen("coverAll",()=>{keep=[];refresh();});
+listen("flagged",()=>jump(flags()));
 listen("marks",()=>setPreview(false));listen("black",()=>setPreview(true));
 $("skip").onchange=()=>{if($("skip").checked)omitted.add(index);else omitted.delete(index);};
 listen("prev",()=>gotoPage(index-1));listen("next",()=>gotoPage(index+1));
@@ -409,6 +434,7 @@ document.onkeydown=e=>{
 };
 let resizeTimer;
 window.onresize=()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(!zoom&&pages.length&&!$("busy").open)drawPage();},160);};
+const keptCount=()=>selection.reduce((sum,i)=>sum+keptOn(i).length,0);
 const markCount=()=>selection.reduce((sum,i)=>sum+current.sets[i].length,0);
 listen("prepare",()=>{
   if($("prepare").disabled)return;
@@ -425,19 +451,30 @@ listen("prepare",()=>{
   if(terms.size<current.terms.length)notes.push("Some terms had no matches on the included pages.");
   note("confirmNote",notes.join(" "));
   show("unmarkedNotice",!marks);
-  $("allowUnmarked").checked=false;$("build").disabled=!marks;
+  const count=keptCount();
+  show("keptNotice",!!count);
+  write("keptTotal",count?spotCount(count)+" will stay readable:":"");
+  $("keptList").replaceChildren(...selection.flatMap(i=>keptOn(i).map(({text})=>{
+    const li=document.createElement("li");li.textContent="Page "+(i+1)+": "+text.replace(/\s+/gu," ");return li;
+  })));
+  $("allowUnmarked").checked=false;$("allowKept").checked=false;updateBuild();
   pop("confirm");
 });
-$("allowUnmarked").onchange=()=>{$("build").disabled=!$("allowUnmarked").checked;};
+function updateBuild(){
+  $("build").disabled=!markCount()&&!$("allowUnmarked").checked||!!keptCount()&&!$("allowKept").checked;
+}
+$("allowUnmarked").onchange=updateBuild;$("allowKept").onchange=updateBuild;
 listen("build",async()=>{
   $("confirm").close();
   progress("Starting review copy");
   try{
     const {bytes,noText,hidden:covered,selected}=await call("build",{dpi:Number($("dpi").value),omit:[...omitted],
-      range:range(),allowUnmarked:$("allowUnmarked").checked});
+      range:range(),allowUnmarked:$("allowUnmarked").checked,allowKept:$("allowKept").checked?keptCount():0});
     fileBytes=bytes;output=selected;hidden=covered;index=0;
     write("resultInfo",fmt(output.length)+" · "+(bytes.length/1048576).toFixed(2)+" MB · "+(output.length-noText.length)+" with search text");
-    write("checkSummary",markCount()?"Black pixels checked. No selected text rules matched the rebuilt text. Review images and text for missed details.":
+    const visible=output.flatMap((i,n)=>keptOn(i).length?[n+1]:[]),count=keptCount();
+    note("keptReview",count?"You kept "+spotCount(count)+" readable on "+(visible.length===1?"page ":"pages ")+visible.join(", ")+".":"");
+    write("checkSummary",markCount()?"Black pixels checked. "+(count?"Apart from the spots you kept, no":"No")+" selected text rules matched the rebuilt text. Review images and text for missed details.":
       "No redactions applied. Check that everything on these pages can be shared.");
     note("noText",[noText.length?"No search text on pages "+noText.join(", ")+". Review those images closely.":"",
       hidden.length?"Hidden or overlapping text was left out of the search text on pages "+hidden.join(", ")+".":""].filter(Boolean).join(" "));
