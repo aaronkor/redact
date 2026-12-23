@@ -118,22 +118,34 @@ jobs:
     concurrency: release-${{ needs.build.outputs.version }}
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build.outputs.artifact }}
           merge-multiple: true
           path: dist
-      - name: Publish only the archive tested on both systems
+      - name: Check that this is the tested archive
         working-directory: dist
         env:
-          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
           DIGEST: ${{ needs.build.outputs.digest }}
         run: |
           file="redact-$VERSION.zip"
           echo "$DIGEST  $file" | sha256sum --check -
           cmp <(echo "$DIGEST  $file") "$file.sha256"
+      - name: Sign a record of which source and workflow built it
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/redact-${{ needs.build.outputs.version }}.zip
+      - name: Publish only the archive tested on both systems
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          file="redact-$VERSION.zip"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             args=(--verify-tag)
           else
@@ -147,7 +159,7 @@ jobs:
           cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
           **Download the versioned redact ZIP under Assets.** Extract the whole archive, open **redact.html** in a current desktop Chromium browser and choose **Try a sample**. No installation or internet connection is needed.
 
-          The same archive passed offline Chromium tests on Windows and Linux, including a searchable 100-page PDF and a separate 100-page scan. This version was not tested on macOS. The ZIP includes source, a quick start, a generic AI prompt and JSON rules. The adjacent SHA-256 file lets you check the download.
+          The same archive passed offline Chromium tests on Windows and Linux, including a searchable 100-page PDF and a separate 100-page scan. This version was not tested on macOS. The ZIP includes source, a quick start, a generic AI prompt and JSON rules. The adjacent SHA-256 file lets you check the download. To check that this repository built it, run `gh attestation verify` with the ZIP file name and `--repo aaronkor/redact`.
 
           **New in 1.3.0.** Click a detected mark to keep that one spot visible. You confirm the list of kept text before building. OCR now reads sideways and upside-down pages and copes with shadows, and dotted boxes show words it was unsure of. You can choose to save your work, encrypted with a passphrase, and continue later on the same PDF. Saving is off by default and never stores the PDF. A forgotten passphrase cannot be recovered.
 

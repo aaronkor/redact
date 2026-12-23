@@ -13,6 +13,10 @@
           "value": "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'"
         },
         {
+          "key": "Connection-Allowlist",
+          "value": "(\"https://github.com/aaronkor/redact\" \"https://github.com/aaronkor/redact/*\"); redirects=allow"
+        },
+        {
           "key": "X-Frame-Options",
           "value": "DENY"
         },
