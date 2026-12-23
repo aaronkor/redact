@@ -29,6 +29,10 @@ Use printed English pages. OCR corrects uneven light and pages scanned sideways 
 
 Click a detected mark to keep that one spot visible. It gets a dashed outline, and other matches of the same text stay marked. The side panel counts what you kept, you confirm the list before building, and the final check allows only those spots. Click the spot again to redact it.
 
+## Remember your work
+
+Saving is off by default. **Turn on saving** asks for a passphrase and keeps your rules, boxes and page choices for each file in this browser, encrypted. The PDF and its name are never saved. Unlock the saved work and open the same PDF to continue. A forgotten passphrase cannot be recovered. **Forget everything** deletes it. See [security and privacy](SECURITY.md) for the limits.
+
 ## What it preserves
 
 The app writes redactions into losslessly compressed page images and builds a new searchable text layer from eligible unmarked words. It checks the marked pixels in the output and searches the reconstructed text for outstanding rule matches. This preserves the visible layout of ordinary documents. Text selection, search coverage and print sharpness can change. Original links, bookmarks, annotations, attachments, tags and signatures do not carry over.

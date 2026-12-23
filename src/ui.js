@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {emptyRules,checkRules,kinds,pageIndices} from "./rules.js";
+import * as saved from "./vault.js";
 const $=id=>document.getElementById(id);
 const icons={
  lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',
@@ -33,6 +34,82 @@ const keptOn=i=>current?.spots[i].filter(s=>s.kept)||[];
 const keptPages=()=>current?.spots.flatMap((_,i)=>keptOn(i).length?[i]:[])||[];
 const spotCount=n=>n+(n===1?" detected spot":" detected spots");
 const marked=()=>current?.sets.flatMap((a,i)=>a.length?[i]:[])||[];
+// Saving is off until the user sets a passphrase. Without storage or encryption
+// in this browser, the option does not appear.
+let vault=null, docID=null, saving=Promise.resolve(), opening=false;
+const store=(()=>{try{return crypto.subtle&&window.localStorage;}catch{return null;}})();
+function showVault(){
+  const locked=!!store&&!vault&&saved.exists(store);
+  show("savedHome",locked||!!vault);show("savedGroup",!!store);
+  write("savedHomeInfo",locked?"Unlock it before you open the same PDF again.":"Unlocked in this tab. Open the same PDF to continue.");
+  for(const id of ["unlock","unlockHome"])show(id,locked);
+  show("remember",!locked&&!vault);show("lock",!!vault);
+  show("forget",locked||!!vault);
+  if(!vault)write("savedInfo",locked?"There is encrypted work on this device.":"Off. Nothing stays on this device after you close the file.");
+  write("closeInfo",vault?"Your rules and boxes stay saved on this device, encrypted. Any review copy will be lost.":
+    "Unsaved rules, drawn boxes and any review copy will be lost.");
+}
+function lockVault(message=""){vault=null;showVault();note("savedError",message);}
+function currentWork(){
+  const rules=getRules();
+  const work={rules,keep,range:range(),omitted:[...omitted],ocr:pages.some(p=>p.words!==undefined)};
+  const used=rules.terms.length||rules.patterns.length||areas.length||keep.length||omitted.size||work.range!==null;
+  return used?JSON.parse(JSON.stringify(work)):null;
+}
+function saveWork(){
+  if(!vault||!docID||opening||!pages.length)return;
+  let work;
+  try{work=currentWork();}catch{return;} // Keep the last valid rules.
+  const token=vault,id=docID;
+  saving=saving.then(async()=>{
+    if(vault!==token)return;
+    try{
+      await token.put(id,work);
+      if(vault===token&&docID===id)write("savedInfo","Saved on this device, encrypted, at "+new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+".");
+    }catch(err){if(vault===token)lockVault("Saving stopped. "+err.message);}
+  });
+}
+function applyWork(work){
+  const rules=checkRules(work.rules,pages.length);
+  omitted=new Set(work.omitted);
+  $("pageMode").value=work.range===null?"all":"custom";$("pageRange").value=work.range??"";
+  updateSelection();setRules(rules);
+  keep=work.keep;
+  note("restored","Your saved work on this file is back."+(work.ocr?" Run OCR again on scanned pages.":""));
+}
+async function savedWork(){
+  if(!vault||!docID)return null;
+  try{return await vault.get(docID);}
+  catch(err){lockVault("Saving stopped. "+err.message);return null;}
+}
+function askPassphrase(create){
+  $("vaultDialog").dataset.mode=create?"create":"unlock";
+  write("vaultTitle",create?"Remember my work on this device":"Unlock saved work");
+  write("vaultStart",create?"Turn on saving":"Unlock");
+  show("vaultNew",create);show("vaultRepeat",create);note("vaultError","");
+  $("passphrase").value="";$("passphrase2").value="";
+  pop("vaultDialog");$("passphrase").focus();
+}
+async function openVault(){
+  const create=$("vaultDialog").dataset.mode==="create", phrase=$("passphrase").value;
+  if(create&&phrase.length<saved.MIN_LENGTH)return note("vaultError","Use at least "+saved.MIN_LENGTH+" characters.");
+  if(create&&phrase!==$("passphrase2").value)return note("vaultError","The two passphrases are different.");
+  $("vaultStart").disabled=true;
+  try{
+    const next=await (create?saved.create:saved.unlock)(store,phrase);
+    if(!$("vaultDialog").open){if(create)saved.forget(store);return showVault();} // Cancelled meanwhile.
+    vault=next;
+    $("vaultDialog").close();note("savedError","");showVault();
+    write("savedInfo","On. Your work on this file is saved as you go.");
+    if(!pages.length||final)return;
+    const id=docID, work=await savedWork();
+    if(id!==docID||!pages.length)return;
+    let mine=true;try{mine=!!currentWork();}catch{}
+    if(work&&(!mine||confirm("Replace the rules and boxes on screen with your saved work on this file? Cancel keeps what is on screen and saves that instead.")))applyWork(work);
+    else saveWork();
+  }catch(err){note("vaultError",err.message);}
+  finally{$("vaultStart").disabled=false;}
+}
 function fatal(msg){
   $("busy").close();write("message",msg);if(!$("errorDialog").open)pop("errorDialog");
 }
@@ -40,6 +117,7 @@ function closeFile(){
   if(engine)engine.terminate();
   engine=null;callbacks.clear(); clearTimeout(debounce);viewID++;planID++;
   pages=[];areas=[];keep=[];omitted.clear();index=0;zoom=0;final=false;preview=false;fileBytes=null;current=null;ready=false;drag=null;matches=[];
+  docID=null;opening=false;
   selection=[];output=[];hidden=[];checked.clear();$("pageMode").value="all";$("pageRange").value="";
   for(const id of ["rangeStatus","included","totals","confirmNote","found","resultInfo","checkSummary","keptTotal","keptReview","keptInfo"])write(id,"");
   $("keptList").replaceChildren();
@@ -47,6 +125,7 @@ function closeFile(){
   if(pageURL)URL.revokeObjectURL(pageURL);
   for(const id of ["file","terms","test","source","jsonFile"])$(id).value="";
   for(const id of ["ocrInfo","ocrText","summary","filename","layer","status","message","noText","noMatch","jsonError","planError","warning"])write(id,"");
+  note("restored","");note("savedError","");showVault();
   document.querySelectorAll('input[type="checkbox"]').forEach(c=>c.checked=false);
   document.querySelectorAll('dialog[open]').forEach(d=>d.close());
   show("home");show("editor",false);show("close",false);show("sheet",false);
@@ -84,14 +163,22 @@ async function openFile(file){
     const token=engine;
     const data=file?await file.arrayBuffer():toBytes($("demoData").textContent).buffer;
     if(engine!==token)return;
+    const id=store?Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),b=>b.toString(16).padStart(2,"0")).join(""):null;
+    if(engine!==token)return;
+    opening=true;docID=id;
     pages=await call("open",data,[data]);
+    const work=await savedWork();
+    if(engine!==token)return;
     $("busy").close();
     write("filename",file?file.name:"Practice document.pdf");
     show("home",false);show("editor");show("close");setStage(false);
     updateSelection();
     const rules=emptyRules();
     if(!file){rules.patterns=["email"];rules.terms=["Casey Reed"];}
-    setRules(rules);await drawPage(true);
+    if(work)applyWork(work);else setRules(rules);
+    opening=false;showVault();
+    if(vault)write("savedInfo","On. Your work on this file is saved as you go.");
+    await drawPage(true);
   }catch(err){closeFile();fatal(err.message);}
 }
 function updatePrepare(){
@@ -110,10 +197,10 @@ function updateSelection(){
   updatePrepare();updateOCR();drawBoxes();
 }
 $("pageMode").onchange=()=>{
-  updateSelection();
+  updateSelection();saveWork();
   if(range()!==null)$("pageRange").focus();
 };
-$("pageRange").oninput=updateSelection;
+$("pageRange").oninput=()=>{updateSelection();saveWork();};
 function scopes(){
   const all=pages.flatMap((p,i)=>p.words===undefined?[i]:[]);
   const scans=all.filter(i=>pages[i].chars<20||pages[i].warnings.includes("Invisible text or OCR"));
@@ -213,6 +300,7 @@ function refresh(wait=0){
       current.placeholder=placeholder;
       updatePrepare();
       drawBoxes();
+      saveWork();
     }catch(err){if(token===planID){note("planError",err.message);write("summary","Check the rules below.");}}
   },wait);
 }
@@ -421,7 +509,7 @@ listen("marked",()=>jump(marked()));listen("kept",()=>jump(keptPages()));
 listen("coverAll",()=>{keep=[];refresh();});
 listen("flagged",()=>jump(flags()));
 listen("marks",()=>setPreview(false));listen("black",()=>setPreview(true));
-$("skip").onchange=()=>{if($("skip").checked)omitted.add(index);else omitted.delete(index);};
+$("skip").onchange=()=>{if($("skip").checked)omitted.add(index);else omitted.delete(index);saveWork();};
 listen("prev",()=>gotoPage(index-1));listen("next",()=>gotoPage(index+1));
 listen("plus",()=>changeZoom(1.22));listen("minus",()=>changeZoom(1/1.22));listen("fit",()=>changeZoom(0));
 $("page").onchange=()=>gotoPage(Number($("page").value)-1);
@@ -501,7 +589,17 @@ $("approved").onchange=()=>{$("save").disabled=!ready||!$("approved").checked;};
 listen("save",()=>{
   if(final&&fileBytes&&ready&&$("approved").checked)download(fileBytes,"application/pdf",markCount()?"redacted-copy.pdf":"selected-pages.pdf");
 });
-window.addEventListener("pagehide",closeFile);
+listen("remember",()=>askPassphrase(true));
+listen("unlock",()=>askPassphrase(false));listen("unlockHome",()=>askPassphrase(false));
+listen("vaultStart",openVault);
+for(const id of ["passphrase","passphrase2"])$(id).onkeydown=e=>{if(e.key==="Enter"&&!$("vaultStart").disabled)openVault();};
+$("vaultDialog").onclose=()=>{$("passphrase").value="";$("passphrase2").value="";};
+listen("lock",()=>lockVault());
+listen("forget",()=>pop("forgetDialog"));listen("forgetHome",()=>pop("forgetDialog"));
+listen("forgetAll",()=>{saved.forget(store);$("forgetDialog").close();lockVault();});
+window.addEventListener("storage",()=>{if(vault&&!saved.exists(store))lockVault("Saved work was removed in another tab.");else showVault();});
+window.addEventListener("pagehide",()=>{vault=null;closeFile();});
+showVault();
 // The same file serves as the website and the download. Only a website visitor
 // needs a way to test the offline claim and a copy to keep.
 if(location.protocol!=="file:"){

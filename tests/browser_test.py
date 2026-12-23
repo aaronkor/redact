@@ -42,6 +42,58 @@ def export(p,name,dpi='144',unmarked=False):
     dl.value.save_as(tmp/(name+'-out.pdf'))
 def close_file(p):
     p.click('#close');p.click('#discard');wait(p,'#home')
+def stored(p):
+    return p.evaluate("Object.values({...localStorage}).join()")
+def passphrase(p,first,second=None):
+    p.fill('#passphrase',first)
+    if second is not None:p.fill('#passphrase2',second)
+    p.click('#vaultStart')
+def saved_work(p):
+    phrase="four fictional garden words"
+    open_doc(p)
+    p.fill('#terms','Mossfield');wait(p,'#nemail:has-text("3")')
+    assert stored(p)=="" and "Off." in p.inner_text('#savedInfo')
+    p.click('#remember')
+    passphrase(p,"short","short");wait(p,'#vaultError:has-text("at least 12")')
+    passphrase(p,phrase,phrase+"x");wait(p,'#vaultError:has-text("different")')
+    passphrase(p,phrase,phrase);wait(p,'#savedInfo:has-text("Saved on")')
+    assert not p.input_value('#passphrase') and not p.input_value('#passphrase2')
+    p.locator('#boxes div[data-spot]').first.click();wait(p,'#boxes .kept')
+    p.select_option('#pageMode','custom');p.fill('#pageRange','1')
+    p.check('#phone');wait(p,'#nphone:not(:empty)');p.wait_for_timeout(500)
+    snap(p,'saved')
+    record=stored(p)
+    assert record and "Mossfield" not in record and "garden" not in record
+    marks=p.inner_text('#summary')
+    # Closing the tab forgets the passphrase. A reload does the same.
+    p.reload();wait(p,'#savedHome:visible');snap(p,'saved-home')
+    open_doc(p)
+    assert p.input_value('#terms')=="Casey Reed" and stored(p)==record
+    close_file(p)
+    p.click('#unlockHome')
+    passphrase(p,"four fictional garden sheds");wait(p,'#vaultError:has-text("does not open")')
+    snap(p,'saved-unlock')
+    p.fill('#passphrase',phrase);p.press('#passphrase','Enter')
+    p.wait_for_selector('#vaultDialog',state='hidden')
+    p.click('#sample');wait(p,'#boxes .kept')
+    assert p.input_value('#terms')=="Mossfield" and p.is_checked('#phone')
+    assert p.input_value('#pageRange')=="1" and p.inner_text('#summary')==marks
+    assert p.is_visible('#restored')
+    # The build still asks the user to confirm the kept spot.
+    p.click('#prepare');assert not p.is_enabled('#build');p.click('#confirm [data-x]')
+    close_file(p)
+    # Another file starts empty.
+    p.set_input_files('#file',tmp/'edge.pdf');wait(p,'#summary:has-text("Add rules")')
+    assert p.input_value('#terms')=="" and not p.is_visible('#restored')
+    # After locking, changes stay in memory only.
+    p.click('#lock');record=stored(p)
+    p.fill('#terms','Alex Smith');wait(p,'#prepare:enabled');p.wait_for_timeout(500)
+    assert stored(p)==record
+    p.click('#forget');p.click('#forgetAll')
+    assert stored(p)=="" and p.is_visible('#remember') and p.input_value('#terms')=="Alex Smith"
+    close_file(p)
+    assert not p.is_visible('#savedHome')
+    print('saved work passed',flush=True)
 def run():
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),headless=True)
@@ -239,6 +291,8 @@ def run():
         p.fill('#page','100');p.press('#page','Enter');wait(p,'#sheet:visible')
         assert 'Page 100' in p.inner_text('#status')
         export(p,'hundred','216')
+        close_file(p)
+        if "--memory" not in sys.argv: saved_work(p)
         print('Network',remote,'JS errors',errors,flush=True)
         assert not remote and not errors
         browser.close()
