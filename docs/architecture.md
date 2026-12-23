@@ -14,9 +14,9 @@ Both the UI and worker parse the custom page list with the same validator. Only 
 
 ## Offline English OCR
 
-The build embeds Tesseract.js-core 6.1.2 and compressed English trained data. The dedicated PDF worker initialises OCR on request. It renders each selected page as grayscale, up to 252 dpi and eight million pixels. Tesseract returns word boxes, confidence estimates and reading order. The app converts the coordinates to PDF points and maps each character to its full word box. Words scoring below 75 contribute to a warning. Higher scores do not guarantee accuracy.
+The build embeds Tesseract.js-core 6.1.2 and compressed English trained data. The dedicated PDF worker initialises OCR on request. It renders each selected page as grayscale, up to 252 dpi and eight million pixels. Tesseract returns word boxes, confidence estimates and reading order. The app converts the coordinates to PDF points and maps each character to its full word box. When the light across a page varies by more than a quarter, the app also reads a version divided by the local brightness and keeps the reading with more confident words. If at most half of the words are confident, it tries the page in quarter turns. A reading from a turned page keeps its direction, and its boxes are converted back to the page. Words scoring below 75 contribute to a warning and are outlined in the editor. Higher scores do not guarantee accuracy.
 
-After masking, an OCR page with marks is recognised again using its redacted RGB image converted to grayscale. The search layer omits any word touching a padded mark. Unmarked OCR pages reuse their initial recognition. Opting out of the search layer skips the second pass and removes all selectable text for that page. No browser storage, remote language downloads or external OCR service are used.
+After masking, an OCR page with marks is recognised again in the same direction using its redacted RGB image converted to grayscale. The search layer omits any word touching a padded mark. Unmarked OCR pages reuse their initial recognition. Opting out of the search layer skips the second pass and removes all selectable text for that page. No browser storage, remote language downloads or external OCR service are used.
 
 ## Limitations
 

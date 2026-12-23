@@ -23,7 +23,7 @@ The editor shows the whole original. For scans, **Run English OCR → Selected p
 
 Open your file, select **Run English OCR**, choose which pages to recognise and click **Run OCR**. The English model runs locally, one page at a time. Use **Check OCR text** to compare the recognition with the actual page. Enter terms or import rules, then draw boxes over any missed content. A match inside a recognised word marks the full word. The app recognises marked pages again after blackening the pixels, so their new search text comes from the redacted image.
 
-Use upright, printed English pages. Low resolution, handwriting, rotation, tables and unusual layouts can produce incorrect words and coordinates. Large scans may need several minutes or exceed browser memory. Keep the tab open until you finish reviewing and saving. The OCR engine requires WebAssembly SIMD support.
+Use printed English pages. OCR corrects uneven light and pages scanned sideways or upside down, and dotted boxes show words it was unsure of. Blur, low resolution, handwriting, tables and unusual layouts can produce incorrect words and coordinates. Large scans may need several minutes or exceed browser memory. Keep the tab open until you finish reviewing and saving. The OCR engine requires WebAssembly SIMD support.
 
 ## What it preserves
 

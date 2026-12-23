@@ -88,6 +88,7 @@ WORK THROUGH YOUR PDF
    closes the file and discards your work. “Check OCR text” shows the original
    recognised words for the current page. Keep these words private. If text
    is missing, misspelled or misaligned, draw boxes over the relevant areas.
+   Dotted boxes show words OCR was unsure of. They are not redactions.
    Mixed pages may need the “Current page” option. OCR replaces text matching
    on the pages you choose. Partial matches cover the whole recognised word.
 
@@ -105,7 +106,7 @@ WORK THROUGH YOUR PDF
    “Draw on every page” repeats the next boxes until you turn it off.
    To remove an automatic mark, refine its rule or replace it with manual boxes.
 
-3. Preview the marks. OCR can miss names and digits, especially on skewed,
+3. Preview the marks. OCR can miss names and digits, especially on blurred,
    faint or handwritten pages. Check all pages manually. If an existing cover,
    hidden text or a complex layout makes the text layer doubtful, select
    “Omit search text on this page”. That page will be image-only.
